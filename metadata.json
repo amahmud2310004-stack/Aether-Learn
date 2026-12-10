@@ -1,0 +1,8 @@
+{
+  "name": "AetherLearn",
+  "description": "Private tutoring studio with interactive 3D subject hubs, Gemini AI simulation labs, adaptive chapter exams, Google Drive study materials, and active study-time analytics.",
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}
