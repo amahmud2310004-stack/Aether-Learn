@@ -24,12 +24,18 @@ export default function App() {
       try {
         const [st, sess] = await Promise.all([
           apiFetch<AuthStatusResponse>('/api/auth/status'),
-          apiFetch<{ authenticated: boolean; user: UserPublic | null; session_id: number | null }>(
-            '/api/session',
-          ),
+          apiFetch<{
+            authenticated: boolean;
+            user: UserPublic | null;
+            session_id: number | null;
+            token?: string | null;
+          }>('/api/session'),
         ]);
         setStatus(st);
         if (sess.authenticated && sess.user) {
+          if (sess.token) {
+            setAuthToken(sess.token);
+          }
           setUser(sess.user);
           setSessionId(sess.session_id);
         }

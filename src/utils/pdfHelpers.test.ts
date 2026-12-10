@@ -11,9 +11,9 @@ import {
 } from './pdfHelpers.ts';
 
 describe('pdfHelpers', () => {
-  it('enforces a 500 MB single-file upload limit and 4 MB proxy-safe chunks', () => {
+  it('enforces a 500 MB single-file upload limit and 3 MB proxy-safe chunks', () => {
     assert.equal(MAX_UPLOAD_BYTES, 500 * 1024 * 1024);
-    assert.equal(UPLOAD_CHUNK_BYTES, 4 * 1024 * 1024);
+    assert.equal(UPLOAD_CHUNK_BYTES, 3 * 1024 * 1024);
   });
 
   it('identifies PDF documents by mime type or .pdf filename extension', () => {

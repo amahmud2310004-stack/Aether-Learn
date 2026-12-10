@@ -1,5 +1,5 @@
 export const MAX_UPLOAD_BYTES = 500 * 1024 * 1024; // 500 MB per single file
-export const UPLOAD_CHUNK_BYTES = 4 * 1024 * 1024; // 4 MB chunks (safely below Cloud Run 32 MB proxy limit)
+export const UPLOAD_CHUNK_BYTES = 3 * 1024 * 1024; // 3 MB chunks (below Vercel 4.5 MB limit & exact multiple of Drive 256 KB)
 
 export interface FileMetaLike {
   file_id?: string | null;

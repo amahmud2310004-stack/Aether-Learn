@@ -328,14 +328,22 @@ app.post('/api/logout', (_req, res) => {
 app.get('/api/session', (req, res) => {
   const active = getOptionalAuth(req);
   if (!active) {
-    res.json({ authenticated: false, user: null, session_id: null });
+    res.json({ authenticated: false, user: null, session_id: null, token: null });
     return;
   }
   const db = getDb();
+  const freshToken = signAuthToken({
+    sub: active.user.id,
+    username: active.user.username,
+    role: active.user.role,
+    session_id: active.auth.session_id ?? null,
+  });
+  setAuthCookie(res, freshToken);
   res.json({
     authenticated: true,
     user: toPublicUser(active.user, db),
     session_id: active.auth.session_id ?? null,
+    token: freshToken,
   });
 });
 

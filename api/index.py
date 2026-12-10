@@ -7,11 +7,16 @@ from __future__ import annotations
 
 import datetime as dt
 import functools
+import hashlib
 import io
 import json
 import os
 import re
 import secrets
+import tempfile
+import urllib.error
+import urllib.parse
+import urllib.request
 from typing import Any
 
 import bcrypt
@@ -20,7 +25,7 @@ from dotenv import load_dotenv
 from flask import Flask, Response, jsonify, request, send_file
 from flask_sqlalchemy import SQLAlchemy
 from google import genai
-from google.genai import types as genai_types
+from google.auth.transport.requests import Request as GoogleAuthRequest
 from google.oauth2.credentials import Credentials
 from googleapiclient.discovery import build
 from googleapiclient.http import MediaIoBaseDownload, MediaIoBaseUpload
@@ -31,29 +36,62 @@ load_dotenv()
 app = Flask(__name__)
 
 # Normalize Neon PostgreSQL connection string for SQLAlchemy + psycopg2
-raw_db_url = os.getenv("DATABASE_URL", "sqlite:///aetherlearn_local.db")
-if raw_db_url.startswith("postgres://"):
+raw_db_url = os.getenv("DATABASE_URL", "").strip()
+if not raw_db_url:
+    raw_db_url = f"sqlite:///{os.path.join(tempfile.gettempdir(), 'aetherlearn_local.db')}"
+elif raw_db_url.startswith("postgres://"):
     raw_db_url = raw_db_url.replace("postgres://", "postgresql://", 1)
 
 app.config["SQLALCHEMY_DATABASE_URI"] = raw_db_url
 app.config["SQLALCHEMY_TRACK_MODIFICATIONS"] = False
 app.config["SQLALCHEMY_ENGINE_OPTIONS"] = {"pool_pre_ping": True}
-app.config["MAX_CONTENT_LENGTH"] = 500 * 1024 * 1024  # 500 MB max single-file upload limit
+MAX_UPLOAD_BYTES = 500 * 1024 * 1024  # 500 MB single-file upload limit
+UPLOAD_CHUNK_BYTES = 3 * 1024 * 1024  # 3 MB chunks (below Vercel 4.5 MB limit & multiple of Drive 256 KB)
+app.config["MAX_CONTENT_LENGTH"] = MAX_UPLOAD_BYTES
+
+
+def _resolve_jwt_secret() -> str:
+    explicit = os.getenv("JWT_SECRET", "").strip()
+    if explicit:
+        return explicit
+    # Deterministic fallback across Vercel serverless cold starts if JWT_SECRET is omitted
+    seed = "|".join(
+        [
+            "aetherlearn-vercel-jwt-v1",
+            os.getenv("DATABASE_URL", ""),
+            os.getenv("ADMIN_USERNAME", ""),
+            os.getenv("ADMIN_PASSWORD", ""),
+            os.getenv("GOOGLE_CLIENT_SECRET", ""),
+        ]
+    )
+    return hashlib.sha256(seed.encode("utf-8")).hexdigest()
+
+
+JWT_SECRET = _resolve_jwt_secret()
+AUTH_COOKIE = "aetherlearn_session"
+GEMINI_MODEL = "gemini-2.5-flash"
+
+db = SQLAlchemy(app)
+_bootstrapped = False
 
 
 @app.errorhandler(413)
 def handle_file_too_large(_err):
     return jsonify({"error": "File exceeds the 500 MB single-file upload limit."}), 413
 
-JWT_SECRET = os.getenv("JWT_SECRET") or secrets.token_hex(32)
-AUTH_COOKIE = "aetherlearn_session"
-GEMINI_MODEL = "gemini-4-hydrogen"
 
-db = SQLAlchemy(app)
+@app.errorhandler(404)
+def handle_not_found(_err):
+    return jsonify({"error": "API endpoint not found."}), 404
+
+
+@app.errorhandler(500)
+def handle_server_error(err):
+    return jsonify({"error": str(err) if str(err) else "Internal server error."}), 500
 
 
 # =============================================================================
-# SQLALCHEMY POSTGRESQL MODELS (Sections 3 & 8)
+# SQLALCHEMY POSTGRESQL MODELS
 # =============================================================================
 
 enrollments = db.Table(
@@ -123,7 +161,7 @@ class Chapter(db.Model):
     exam_html = db.Column(db.Text, nullable=False, default="")
     exam_html_title = db.Column(db.String(180), nullable=True, default=None)
     exam_source_name = db.Column(db.String(255), nullable=True, default=None)
-    exam_max_marks = db.Column(db.Integer, nullable=False, default=20)
+    exam_max_marks = db.Column(db.Integer, nullable=False, default=100)
     drive_files_json = db.Column(db.JSON, nullable=False, default=list)
 
     def to_dict(self) -> dict[str, Any]:
@@ -153,6 +191,16 @@ class Homework(db.Model):
     due_date = db.Column(db.String(30), nullable=False)
     max_marks = db.Column(db.Integer, nullable=False, default=20)
 
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "id": self.id,
+            "chapter_id": self.chapter_id,
+            "title": self.title,
+            "instructions": self.instructions,
+            "due_date": self.due_date,
+            "max_marks": self.max_marks,
+        }
+
 
 class Submission(db.Model):
     __tablename__ = "submissions"
@@ -168,6 +216,18 @@ class Submission(db.Model):
     )
     marks_awarded = db.Column(db.Integer, nullable=True)
     tutor_feedback = db.Column(db.Text, nullable=True)
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "id": self.id,
+            "homework_id": self.homework_id,
+            "student_id": self.student_id,
+            "drive_file_id": self.drive_file_id,
+            "file_name": self.file_name,
+            "submitted_at": self.submitted_at.isoformat(),
+            "marks_awarded": self.marks_awarded,
+            "tutor_feedback": self.tutor_feedback,
+        }
 
 
 class ExamAttempt(db.Model):
@@ -210,13 +270,43 @@ class StudySession(db.Model):
     current_subject_id = db.Column(db.Integer, db.ForeignKey("subjects.id"), nullable=True)
 
 
+class UploadSession(db.Model):
+    """Stateless chunked-upload tracker stored in Postgres so 500 MB uploads work across Vercel instances."""
+
+    __tablename__ = "upload_sessions"
+    id = db.Column(db.String(64), primary_key=True)
+    tutor_id = db.Column(db.Integer, nullable=False)
+    chapter_id = db.Column(db.Integer, nullable=False)
+    purpose = db.Column(db.String(20), nullable=False, default="note")  # note | file
+    file_name = db.Column(db.String(255), nullable=False)
+    mime_type = db.Column(db.String(120), nullable=False, default="application/octet-stream")
+    total_size = db.Column(db.BigInteger, nullable=False)
+    received_bytes = db.Column(db.BigInteger, nullable=False, default=0)
+    drive_upload_uri = db.Column(db.Text, nullable=True)
+    drive_file_id = db.Column(db.String(255), nullable=True)
+    local_temp_path = db.Column(db.Text, nullable=True)
+    created_at = db.Column(
+        db.DateTime(timezone=True),
+        nullable=False,
+        default=lambda: dt.datetime.now(dt.timezone.utc),
+    )
+
+
 # =============================================================================
-# GOOGLE DRIVE IN-MEMORY STREAMING HELPERS (Zero Vercel disk writes)
+# GOOGLE DRIVE STREAMING, RESUMABLE 500 MB UPLOAD & RANGE HELPERS
 # =============================================================================
+
+LOCAL_TMP_DIR = os.path.join(tempfile.gettempdir(), "aetherlearn_files")
+
+
+def _ensure_tmp_dir() -> str:
+    os.makedirs(LOCAL_TMP_DIR, exist_ok=True)
+    return LOCAL_TMP_DIR
+
 
 def _drive_is_configured() -> bool:
     return all(
-        os.getenv(k)
+        os.getenv(k, "").strip()
         for k in (
             "GOOGLE_CLIENT_ID",
             "GOOGLE_CLIENT_SECRET",
@@ -226,15 +316,21 @@ def _drive_is_configured() -> bool:
     )
 
 
-def _get_drive_service():
+def _get_drive_credentials() -> Credentials:
     creds = Credentials(
         token=None,
-        refresh_token=os.environ["GOOGLE_REFRESH_TOKEN"],
+        refresh_token=os.environ["GOOGLE_REFRESH_TOKEN"].strip(),
         token_uri="https://oauth2.googleapis.com/token",
-        client_id=os.environ["GOOGLE_CLIENT_ID"],
-        client_secret=os.environ["GOOGLE_CLIENT_SECRET"],
+        client_id=os.environ["GOOGLE_CLIENT_ID"].strip(),
+        client_secret=os.environ["GOOGLE_CLIENT_SECRET"].strip(),
         scopes=["https://www.googleapis.com/auth/drive.file"],
     )
+    creds.refresh(GoogleAuthRequest())
+    return creds
+
+
+def _get_drive_service():
+    creds = _get_drive_credentials()
     return build("drive", "v3", credentials=creds, cache_discovery=False)
 
 
@@ -263,6 +359,68 @@ def _find_or_create_folder(service, name: str, parent_id: str) -> str:
     return created["id"]
 
 
+def _init_drive_resumable_session(
+    filename: str,
+    mime_type: str,
+    total_size: int,
+    subject_folder: str,
+    chapter_folder: str,
+) -> str:
+    creds = _get_drive_credentials()
+    service = build("drive", "v3", credentials=creds, cache_discovery=False)
+    root_id = os.environ["GOOGLE_DRIVE_FOLDER_ID"].strip()
+    subj_id = _find_or_create_folder(service, subject_folder, root_id)
+    chap_id = _find_or_create_folder(service, chapter_folder, subj_id)
+
+    metadata = json.dumps({"name": secure_filename(filename), "parents": [chap_id]}).encode("utf-8")
+    init_req = urllib.request.Request(
+        "https://www.googleapis.com/upload/drive/v3/files?uploadType=resumable&fields=id,name,mimeType",
+        data=metadata,
+        method="POST",
+        headers={
+            "Authorization": f"Bearer {creds.token}",
+            "Content-Type": "application/json; charset=UTF-8",
+            "X-Upload-Content-Type": mime_type or "application/octet-stream",
+            "X-Upload-Content-Length": str(total_size),
+        },
+    )
+    with urllib.request.urlopen(init_req, timeout=30) as resp:
+        location = resp.headers.get("Location")
+        if not location:
+            raise RuntimeError("Google Drive did not return a resumable upload URI.")
+        return location
+
+
+def _put_drive_resumable_chunk(
+    upload_uri: str,
+    chunk_bytes: bytes,
+    start: int,
+    total_size: int,
+    mime_type: str,
+) -> dict[str, Any] | None:
+    end = start + len(chunk_bytes) - 1
+    req = urllib.request.Request(
+        upload_uri,
+        data=chunk_bytes,
+        method="PUT",
+        headers={
+            "Content-Type": mime_type or "application/octet-stream",
+            "Content-Length": str(len(chunk_bytes)),
+            "Content-Range": f"bytes {start}-{end}/{total_size}",
+        },
+    )
+    try:
+        with urllib.request.urlopen(req, timeout=60) as resp:
+            body = resp.read().decode("utf-8", errors="replace").strip()
+            return json.loads(body) if body else None
+    except urllib.error.HTTPError as err:
+        # 308 Resume Incomplete is the normal Google Drive response for intermediate chunks
+        if err.code == 308:
+            return None
+        detail = err.read().decode("utf-8", errors="replace")[:200]
+        raise RuntimeError(f"Google Drive chunk upload failed ({err.code}): {detail}") from err
+
+
 def upload_bytes_to_drive(
     data: bytes,
     filename: str,
@@ -270,8 +428,25 @@ def upload_bytes_to_drive(
     subject_folder: str,
     chapter_folder: str,
 ) -> dict[str, Any]:
+    if not _drive_is_configured():
+        _ensure_tmp_dir()
+        file_id = f"local_{secrets.token_hex(10)}"
+        safe_name = secure_filename(filename) or "file.bin"
+        with open(os.path.join(LOCAL_TMP_DIR, f"{file_id}.bin"), "wb") as f:
+            f.write(data)
+        with open(os.path.join(LOCAL_TMP_DIR, f"{file_id}.meta.json"), "w", encoding="utf-8") as f:
+            json.dump({"file_name": safe_name, "mime_type": mime_type}, f)
+        return {
+            "file_id": file_id,
+            "file_name": safe_name,
+            "mime_type": mime_type,
+            "size_bytes": len(data),
+            "uploaded_at": dt.datetime.now(dt.timezone.utc).isoformat(),
+            "storage_backend": "local",
+        }
+
     service = _get_drive_service()
-    root_id = os.environ["GOOGLE_DRIVE_FOLDER_ID"]
+    root_id = os.environ["GOOGLE_DRIVE_FOLDER_ID"].strip()
     subj_id = _find_or_create_folder(service, subject_folder, root_id)
     chap_id = _find_or_create_folder(service, chapter_folder, subj_id)
 
@@ -296,32 +471,90 @@ def upload_bytes_to_drive(
     }
 
 
-def download_bytes_from_drive(file_id: str) -> tuple[io.BytesIO, str, str]:
-    service = _get_drive_service()
-    meta = service.files().get(fileId=file_id, fields="name, mimeType").execute()
-    buffer = io.BytesIO()
-    req = service.files().get_media(fileId=file_id)
-    downloader = MediaIoBaseDownload(buffer, req)
-    done = False
-    while not done:
-        _, done = downloader.next_chunk()
-    buffer.seek(0)
-    return buffer, meta.get("name", file_id), meta.get("mimeType", "application/octet-stream")
+def fetch_drive_file_range(
+    file_id: str,
+    range_header: str | None,
+) -> tuple[bytes, str, str, int, str | None, int | None]:
+    """Fetch a full or byte-ranged slice from Google Drive so huge PDFs stream cleanly on Vercel."""
+    creds = _get_drive_credentials()
+    meta_url = f"https://www.googleapis.com/drive/v3/files/{urllib.parse.quote(file_id)}?fields=name,mimeType,size"
+    meta_req = urllib.request.Request(meta_url, headers={"Authorization": f"Bearer {creds.token}"})
+    with urllib.request.urlopen(meta_req, timeout=20) as mresp:
+        meta = json.loads(mresp.read().decode("utf-8"))
+
+    fname = meta.get("name", file_id)
+    mime = meta.get("mimeType", "application/octet-stream")
+    total_size = int(meta["size"]) if str(meta.get("size", "")).isdigit() else None
+
+    dl_headers = {"Authorization": f"Bearer {creds.token}"}
+    if range_header:
+        dl_headers["Range"] = range_header
+
+    media_url = f"https://www.googleapis.com/drive/v3/files/{urllib.parse.quote(file_id)}?alt=media"
+    media_req = urllib.request.Request(media_url, headers=dl_headers)
+    with urllib.request.urlopen(media_req, timeout=60) as dresp:
+        status = getattr(dresp, "status", 200)
+        content_range = dresp.headers.get("Content-Range")
+        data = dresp.read()
+        return data, fname, mime, status, content_range, total_size
+
+
+def _parse_byte_range(range_header: str | None, total_size: int) -> tuple[int, int] | None:
+    if not range_header or total_size <= 0:
+        return None
+    m = re.match(r"^bytes=(\d*)-(\d*)$", range_header.strip(), re.I)
+    if not m:
+        return None
+    raw_start, raw_end = m.group(1), m.group(2)
+    if raw_start == "" and raw_end == "":
+        return None
+    if raw_start == "":
+        suffix = int(raw_end)
+        if suffix <= 0:
+            return None
+        start = max(0, total_size - suffix)
+        end = total_size - 1
+    else:
+        start = int(raw_start)
+        end = total_size - 1 if raw_end == "" else min(total_size - 1, int(raw_end))
+    if start < 0 or start > end or start >= total_size:
+        return None
+    return start, end
 
 
 # =============================================================================
-# AUTH & RBAC HELPERS
+# AUTH & RBAC HELPERS (PyJWT 2.10+ string-sub compliant & serverless-safe)
 # =============================================================================
 
 def _sign_token(user: User, session_id: int | None) -> str:
     payload = {
-        "sub": user.id,
+        "sub": str(user.id),  # Must be a string for PyJWT >= 2.10 RFC 7519 validation
+        "uid": user.id,
         "username": user.username,
         "role": user.role,
         "session_id": session_id,
         "exp": dt.datetime.now(dt.timezone.utc) + dt.timedelta(hours=12),
     }
-    return jwt.encode(payload, JWT_SECRET, algorithm="HS256")
+    encoded = jwt.encode(payload, JWT_SECRET, algorithm="HS256")
+    return encoded.decode("utf-8") if isinstance(encoded, bytes) else encoded
+
+
+def _set_auth_cookie(resp: Response, token: str) -> None:
+    is_https = bool(
+        request.is_secure
+        or request.headers.get("X-Forwarded-Proto", "").lower() == "https"
+        or os.getenv("VERCEL")
+        or os.getenv("APP_URL", "").startswith("https://")
+    )
+    resp.set_cookie(
+        AUTH_COOKIE,
+        token,
+        httponly=True,
+        secure=is_https,
+        samesite="Lax",
+        path="/",
+        max_age=43200,
+    )
 
 
 def _extract_auth() -> tuple[User | None, dict[str, Any] | None]:
@@ -338,8 +571,17 @@ def _extract_auth() -> tuple[User | None, dict[str, Any] | None]:
     if not token:
         return None, None
     try:
-        payload = jwt.decode(token, JWT_SECRET, algorithms=["HS256"])
-        user = db.session.get(User, int(payload["sub"]))
+        # verify_sub=False also gracefully decodes any older tokens if present
+        payload = jwt.decode(
+            token,
+            JWT_SECRET,
+            algorithms=["HS256"],
+            options={"verify_sub": False},
+        )
+        raw_sub = payload.get("sub") if payload.get("sub") is not None else payload.get("uid")
+        if raw_sub is None:
+            return None, None
+        user = db.session.get(User, int(raw_sub))
         if not user or not user.is_active:
             return None, None
         return user, payload
@@ -372,32 +614,58 @@ def require_tutor(fn):
 
 
 def _bootstrap_seed():
+    global _bootstrapped
+    if _bootstrapped:
+        return
     db.create_all()
-    admin_user = os.getenv("ADMIN_USERNAME", "").strip()
+    admin_user = os.getenv("ADMIN_USERNAME", "").strip().lower()
     admin_pass = os.getenv("ADMIN_PASSWORD", "").strip()
     if admin_user and admin_pass:
         existing = User.query.filter_by(role="tutor").first()
-        hashed = bcrypt.hashpw(admin_pass.encode("utf-8"), bcrypt.gensalt()).decode("utf-8")
         if not existing:
+            hashed = bcrypt.hashpw(admin_pass.encode("utf-8"), bcrypt.gensalt()).decode("utf-8")
             db.session.add(
                 User(
                     full_name="Lead Tutor",
-                    username=admin_user.lower(),
+                    username=admin_user,
                     password_hash=hashed,
                     role="tutor",
                     grade_level="Faculty",
                 )
             )
             db.session.commit()
+        else:
+            changed = False
+            if existing.username != admin_user:
+                existing.username = admin_user
+                changed = True
+            if not bcrypt.checkpw(admin_pass.encode("utf-8"), existing.password_hash.encode("utf-8")):
+                existing.password_hash = bcrypt.hashpw(
+                    admin_pass.encode("utf-8"), bcrypt.gensalt()
+                ).decode("utf-8")
+                changed = True
+            if changed:
+                db.session.commit()
+    _bootstrapped = True
+
+
+@app.before_request
+def _ensure_bootstrapped():
+    if request.path.startswith("/api/"):
+        _bootstrap_seed()
 
 
 # =============================================================================
 # AUTH ROUTES
 # =============================================================================
 
+@app.route("/api/health", methods=["GET"])
+def health():
+    return jsonify({"ok": True, "runtime": "vercel-flask", "drive_configured": _drive_is_configured()})
+
+
 @app.route("/api/auth/status", methods=["GET"])
 def auth_status():
-    _bootstrap_seed()
     has_tutor = User.query.filter_by(role="tutor").first() is not None
     return jsonify(
         {
@@ -409,7 +677,6 @@ def auth_status():
 
 @app.route("/api/auth/setup-admin", methods=["POST"])
 def setup_admin():
-    _bootstrap_seed()
     if User.query.filter_by(role="tutor").first() is not None:
         return jsonify({"error": "Tutor account already initialized."}), 409
     data = request.get_json(silent=True) or {}
@@ -433,13 +700,12 @@ def setup_admin():
     db.session.commit()
     token = _sign_token(tutor, None)
     resp = jsonify({"user": tutor.to_public(), "token": token, "session_id": None})
-    resp.set_cookie(AUTH_COOKIE, token, httponly=True, secure=True, samesite="None", max_age=43200)
+    _set_auth_cookie(resp, token)
     return resp, 201
 
 
 @app.route("/api/login", methods=["POST"])
 def login():
-    _bootstrap_seed()
     data = request.get_json(silent=True) or {}
     username = str(data.get("username", "")).strip().lower()
     password = str(data.get("password", ""))
@@ -470,30 +736,33 @@ def login():
     db.session.commit()
     token = _sign_token(user, session_id)
     resp = jsonify({"user": user.to_public(), "token": token, "session_id": session_id})
-    resp.set_cookie(AUTH_COOKIE, token, httponly=True, secure=True, samesite="None", max_age=43200)
+    _set_auth_cookie(resp, token)
     return resp
 
 
 @app.route("/api/logout", methods=["POST"])
 def logout():
     resp = jsonify({"ok": True})
-    resp.delete_cookie(AUTH_COOKIE)
+    resp.delete_cookie(AUTH_COOKIE, path="/")
     return resp
 
 
 @app.route("/api/session", methods=["GET"])
 def get_session():
-    _bootstrap_seed()
     user, payload = _extract_auth()
     if not user or not payload:
-        return jsonify({"authenticated": False, "user": None, "session_id": None})
-    return jsonify(
+        return jsonify({"authenticated": False, "user": None, "session_id": None, "token": None})
+    fresh_token = _sign_token(user, payload.get("session_id"))
+    resp = jsonify(
         {
             "authenticated": True,
             "user": user.to_public(),
             "session_id": payload.get("session_id"),
+            "token": fresh_token,
         }
     )
+    _set_auth_cookie(resp, fresh_token)
+    return resp
 
 
 @app.route("/api/me", methods=["GET"])
@@ -615,7 +884,7 @@ def create_subject(_tutor: User, _payload: dict[str, Any]):
     if len(title) < 2:
         return jsonify({"error": "Subject title must be at least 2 characters."}), 400
     icon_theme = str(data.get("icon_theme", "physics")).strip()
-    if icon_theme not in ("physics", "math", "biology", "cs"):
+    if icon_theme not in ("physics", "math", "biology", "cs", "chemistry", "literature"):
         icon_theme = "physics"
     color_accent = str(data.get("color_accent", "#00F5D4")).strip()
     if not re.match(r"^#[0-9a-fA-F]{6}$", color_accent):
@@ -691,7 +960,7 @@ def create_chapter(_tutor: User, _payload: dict[str, Any]):
         study_notes_markdown=str(data.get("study_notes_markdown") or ""),
         gemini_interactive_html="",
         exam_html="",
-        exam_max_marks=20,
+        exam_max_marks=100,
         drive_files_json=[],
     )
     db.session.add(ch)
@@ -729,7 +998,7 @@ def update_or_delete_chapter(_tutor: User, _payload: dict[str, Any], chapter_id:
     if isinstance(data.get("exam_html_title"), str):
         ch.exam_html_title = data["exam_html_title"].strip() or None
     if isinstance(data.get("exam_max_marks"), (int, float)):
-        ch.exam_max_marks = max(1, min(1000, int(round(data["exam_max_marks"]))))
+        ch.exam_max_marks = max(0, min(1000, int(round(data["exam_max_marks"]))))
     db.session.commit()
     return jsonify({"chapter": ch.to_dict()})
 
@@ -737,6 +1006,8 @@ def update_or_delete_chapter(_tutor: User, _payload: dict[str, Any], chapter_id:
 def _extract_note_markdown(raw_bytes: bytes, filename: str, fallback_title: str) -> str:
     lower = filename.lower()
     if lower.endswith(".pdf"):
+        if len(raw_bytes) > 12 * 1024 * 1024:
+            return f"# {fallback_title}\n\nPDF uploaded and displayed page-for-page in the view-only reader."
         from pypdf import PdfReader
 
         reader = PdfReader(io.BytesIO(raw_bytes))
@@ -767,10 +1038,207 @@ def _extract_note_markdown(raw_bytes: bytes, filename: str, fallback_title: str)
         text = raw_bytes.decode("utf-8", errors="replace").strip()
 
     if not text.strip():
-        return f"# {fallback_title}\n\nNo extractable text was found in this document."
+        return f"# {fallback_title}\n\nUploaded document attached."
     if not text.lstrip().startswith("#"):
         return f"# {fallback_title}\n\n{text.strip()}"
     return text.strip()
+
+
+# =============================================================================
+# 500 MB STATELESS CHUNKED UPLOAD ROUTES (Vercel + Google Drive Resumable)
+# =============================================================================
+
+@app.route("/api/tutor/uploads/init", methods=["POST"])
+@require_tutor
+def init_chunked_upload(tutor: User, _payload: dict[str, Any]):
+    data = request.get_json(silent=True) or {}
+    chapter_id = int(data.get("chapter_id") or 0)
+    purpose = "file" if data.get("purpose") == "file" else "note"
+    file_name = str(data.get("file_name") or "").strip()
+    mime_type = str(data.get("mime_type") or "application/octet-stream").strip()
+    total_size = int(data.get("total_size") or 0)
+
+    ch = db.session.get(Chapter, chapter_id)
+    if not ch:
+        return jsonify({"error": "Chapter not found."}), 404
+    if not file_name or total_size <= 0:
+        return jsonify({"error": "Valid file_name and total_size are required."}), 400
+    if total_size > MAX_UPLOAD_BYTES:
+        return jsonify({"error": "File exceeds the 500 MB single-file upload limit."}), 413
+
+    lower = file_name.lower()
+    allowed_note = (".pdf", ".docx", ".doc", ".txt", ".md")
+    allowed_file = (".pdf", ".docx", ".doc", ".txt", ".md", ".png", ".jpg", ".jpeg", ".webp", ".pptx")
+    if not lower.endswith(allowed_note if purpose == "note" else allowed_file):
+        return jsonify({"error": "Unsupported file format."}), 400
+
+    upload_id = f"chk_{secrets.token_hex(12)}"
+    drive_uri = None
+    local_temp_path = None
+
+    if _drive_is_configured():
+        subj = db.session.get(Subject, ch.subject_id)
+        drive_uri = _init_drive_resumable_session(
+            filename=file_name,
+            mime_type=mime_type,
+            total_size=total_size,
+            subject_folder=subj.title if subj else f"Subject_{ch.subject_id}",
+            chapter_folder=f"Chapter_{ch.chapter_number}_{ch.title[:30]}",
+        )
+    else:
+        _ensure_tmp_dir()
+        local_temp_path = os.path.join(LOCAL_TMP_DIR, f"{upload_id}.part")
+        with open(local_temp_path, "wb"):
+            pass
+
+    sess = UploadSession(
+        id=upload_id,
+        tutor_id=tutor.id,
+        chapter_id=chapter_id,
+        purpose=purpose,
+        file_name=secure_filename(file_name) or "document.pdf",
+        mime_type=mime_type,
+        total_size=total_size,
+        received_bytes=0,
+        drive_upload_uri=drive_uri,
+        local_temp_path=local_temp_path,
+    )
+    db.session.add(sess)
+    db.session.commit()
+
+    return jsonify(
+        {
+            "upload_id": upload_id,
+            "chunk_size": UPLOAD_CHUNK_BYTES,
+            "max_bytes": MAX_UPLOAD_BYTES,
+        }
+    ), 201
+
+
+@app.route("/api/tutor/uploads/<upload_id>/chunk", methods=["POST"])
+@require_tutor
+def upload_chunk(tutor: User, _payload: dict[str, Any], upload_id: str):
+    sess = db.session.get(UploadSession, upload_id)
+    if not sess or sess.tutor_id != tutor.id:
+        return jsonify({"error": "Upload session expired or not found."}), 404
+
+    chunk = request.get_data(cache=False)
+    if not chunk:
+        return jsonify({"error": "Empty upload chunk."}), 400
+    if sess.received_bytes + len(chunk) > MAX_UPLOAD_BYTES:
+        db.session.delete(sess)
+        db.session.commit()
+        return jsonify({"error": "File exceeds the 500 MB single-file upload limit."}), 413
+
+    if sess.drive_upload_uri:
+        created = _put_drive_resumable_chunk(
+            upload_uri=sess.drive_upload_uri,
+            chunk_bytes=chunk,
+            start=int(sess.received_bytes),
+            total_size=int(sess.total_size),
+            mime_type=sess.mime_type,
+        )
+        if created and created.get("id"):
+            sess.drive_file_id = created["id"]
+    elif sess.local_temp_path:
+        _ensure_tmp_dir()
+        with open(sess.local_temp_path, "ab") as f:
+            f.write(chunk)
+
+    sess.received_bytes += len(chunk)
+    db.session.commit()
+    return jsonify(
+        {
+            "ok": True,
+            "received_bytes": sess.received_bytes,
+            "total_size": sess.total_size,
+        }
+    )
+
+
+@app.route("/api/tutor/uploads/<upload_id>/complete", methods=["POST"])
+@require_tutor
+def complete_chunked_upload(tutor: User, _payload: dict[str, Any], upload_id: str):
+    sess = db.session.get(UploadSession, upload_id)
+    if not sess or sess.tutor_id != tutor.id:
+        return jsonify({"error": "Upload session expired or not found."}), 404
+
+    ch = db.session.get(Chapter, sess.chapter_id)
+    if not ch:
+        db.session.delete(sess)
+        db.session.commit()
+        return jsonify({"error": "Chapter not found."}), 404
+
+    now_iso = dt.datetime.now(dt.timezone.utc).isoformat()
+    is_pdf = sess.mime_type == "application/pdf" or sess.file_name.lower().endswith(".pdf")
+
+    if sess.drive_upload_uri:
+        if not sess.drive_file_id:
+            db.session.delete(sess)
+            db.session.commit()
+            return jsonify({"error": "Google Drive upload did not finish cleanly."}), 500
+        meta = {
+            "file_id": sess.drive_file_id,
+            "file_name": sess.file_name,
+            "mime_type": sess.mime_type,
+            "size_bytes": int(sess.received_bytes),
+            "uploaded_at": now_iso,
+            "storage_backend": "google_drive",
+        }
+        if sess.purpose == "note":
+            if is_pdf:
+                if not ch.study_notes_markdown.strip():
+                    ch.study_notes_markdown = (
+                        f"# {ch.title}\n\nPDF document uploaded and displayed page-for-page."
+                    )
+            else:
+                try:
+                    raw, _, _, _, _, _ = fetch_drive_file_range(sess.drive_file_id, None)
+                    ch.study_notes_markdown = _extract_note_markdown(raw, sess.file_name, ch.title)
+                except Exception:
+                    ch.study_notes_markdown = f"# {ch.title}\n\nUploaded document attached."
+            ch.notes_source_file_json = meta
+        else:
+            files = list(ch.drive_files_json or [])
+            files.append(meta)
+            ch.drive_files_json = files
+    else:
+        file_id = f"local_{secrets.token_hex(10)}"
+        _ensure_tmp_dir()
+        final_bin = os.path.join(LOCAL_TMP_DIR, f"{file_id}.bin")
+        final_meta = os.path.join(LOCAL_TMP_DIR, f"{file_id}.meta.json")
+        if sess.local_temp_path and os.path.exists(sess.local_temp_path):
+            os.replace(sess.local_temp_path, final_bin)
+        with open(final_meta, "w", encoding="utf-8") as mf:
+            json.dump({"file_name": sess.file_name, "mime_type": sess.mime_type}, mf)
+
+        meta = {
+            "file_id": file_id,
+            "file_name": sess.file_name,
+            "mime_type": sess.mime_type,
+            "size_bytes": int(sess.received_bytes),
+            "uploaded_at": now_iso,
+            "storage_backend": "local",
+        }
+        if sess.purpose == "note":
+            if not is_pdf and os.path.exists(final_bin):
+                with open(final_bin, "rb") as rf:
+                    ch.study_notes_markdown = _extract_note_markdown(
+                        rf.read(), sess.file_name, ch.title
+                    )
+            elif not ch.study_notes_markdown.strip():
+                ch.study_notes_markdown = (
+                    f"# {ch.title}\n\nPDF document uploaded and displayed page-for-page."
+                )
+            ch.notes_source_file_json = meta
+        else:
+            files = list(ch.drive_files_json or [])
+            files.append(meta)
+            ch.drive_files_json = files
+
+    db.session.delete(sess)
+    db.session.commit()
+    return jsonify({"chapter": ch.to_dict(), "file": meta}), 201
 
 
 @app.route("/api/tutor/chapters/<int:chapter_id>/upload-note", methods=["POST"])
@@ -785,26 +1253,15 @@ def upload_chapter_note(_tutor: User, _payload: dict[str, Any], chapter_id: int)
     raw = uploaded.read()
     fname = secure_filename(uploaded.filename or "study_notes.pdf")
     mime = uploaded.mimetype or "application/octet-stream"
-    markdown = _extract_note_markdown(raw, fname, ch.title)
-    ch.study_notes_markdown = markdown
-
-    meta: dict[str, Any] = {
-        "file_id": f"note-{ch.id}-{int(dt.datetime.now(dt.timezone.utc).timestamp())}",
-        "file_name": fname,
-        "mime_type": mime,
-        "size_bytes": len(raw),
-        "uploaded_at": dt.datetime.now(dt.timezone.utc).isoformat(),
-        "storage_backend": "local",
-    }
-    if _drive_is_configured():
-        subj = db.session.get(Subject, ch.subject_id)
-        meta = upload_bytes_to_drive(
-            raw,
-            fname,
-            mime,
-            subj.title if subj else f"Subject_{ch.subject_id}",
-            f"Chapter_{ch.chapter_number}_{ch.title[:30]}",
-        )
+    subj = db.session.get(Subject, ch.subject_id)
+    meta = upload_bytes_to_drive(
+        raw,
+        fname,
+        mime,
+        subj.title if subj else f"Subject_{ch.subject_id}",
+        f"Chapter_{ch.chapter_number}_{ch.title[:30]}",
+    )
+    ch.study_notes_markdown = _extract_note_markdown(raw, fname, ch.title)
     ch.notes_source_file_json = meta
     db.session.commit()
     return jsonify({"chapter": ch.to_dict(), "file": meta}), 201
@@ -830,11 +1287,13 @@ def upload_chapter_html(_tutor: User, _payload: dict[str, Any], chapter_id: int)
     if kind == "exam":
         ch.exam_html = html_content
         ch.exam_source_name = fname
-        custom_title = str(request.form.get("title", "")).strip()
+        custom_title = str(
+            request.form.get("exam_title") or request.form.get("title") or ""
+        ).strip()
         ch.exam_html_title = custom_title or re.sub(r"\.html?$", "", fname, flags=re.I).replace("_", " ")
-        raw_max = request.form.get("max_marks")
-        if raw_max and str(raw_max).isdigit():
-            ch.exam_max_marks = max(1, min(1000, int(raw_max)))
+        raw_max = request.form.get("exam_max_marks") or request.form.get("max_marks")
+        if raw_max is not None and str(raw_max).isdigit():
+            ch.exam_max_marks = max(0, min(1000, int(raw_max)))
     else:
         ch.gemini_interactive_html = html_content
         ch.lab_source_name = fname
@@ -862,26 +1321,327 @@ def remove_chapter_html(_tutor: User, _payload: dict[str, Any], chapter_id: int,
     return jsonify({"chapter": ch.to_dict()})
 
 
-@app.route("/api/student/chapters/<int:chapter_id>/html-exam-sync", methods=["POST"])
-@require_auth
-def sync_student_html_exam(user: User, _payload: dict[str, Any], chapter_id: int):
-    if user.role != "student":
-        return jsonify({"error": "Student account required."}), 403
+@app.route("/api/tutor/chapters/<int:chapter_id>/files", methods=["POST"])
+@require_tutor
+def upload_chapter_file(_tutor: User, _payload: dict[str, Any], chapter_id: int):
     ch = db.session.get(Chapter, chapter_id)
     if not ch:
         return jsonify({"error": "Chapter not found."}), 404
-    if not any(s.id == ch.subject_id for s in user.enrolled_subjects):
+    uploaded = request.files.get("file")
+    if not uploaded:
+        return jsonify({"error": "No file attached."}), 400
+    subj = db.session.get(Subject, ch.subject_id)
+    meta = upload_bytes_to_drive(
+        uploaded.read(),
+        uploaded.filename or "study_material.pdf",
+        uploaded.mimetype or "application/octet-stream",
+        subj.title if subj else f"Subject_{ch.subject_id}",
+        f"Chapter_{ch.chapter_number}_{ch.title[:30]}",
+    )
+    files = list(ch.drive_files_json or [])
+    files.append(meta)
+    ch.drive_files_json = files
+    db.session.commit()
+    return jsonify({"chapter": ch.to_dict(), "file": meta}), 201
+
+
+@app.route("/api/tutor/chapters/<int:chapter_id>/files/<file_id>", methods=["DELETE"])
+@require_tutor
+def delete_chapter_file(_tutor: User, _payload: dict[str, Any], chapter_id: int, file_id: str):
+    ch = db.session.get(Chapter, chapter_id)
+    if not ch:
+        return jsonify({"error": "Chapter not found."}), 404
+    ch.drive_files_json = [f for f in (ch.drive_files_json or []) if f.get("file_id") != file_id]
+    db.session.commit()
+    return jsonify({"chapter": ch.to_dict()})
+
+
+@app.route("/api/tutor/chapters/<int:chapter_id>/note-file", methods=["DELETE"])
+@require_tutor
+def remove_chapter_note_file(_tutor: User, _payload: dict[str, Any], chapter_id: int):
+    ch = db.session.get(Chapter, chapter_id)
+    if not ch:
+        return jsonify({"error": "Chapter not found."}), 404
+    ch.notes_source_file_json = None
+    db.session.commit()
+    return jsonify({"chapter": ch.to_dict()})
+
+
+@app.route("/api/files/<file_id>", methods=["GET"])
+@require_auth
+def proxy_drive_file(user: User, _payload: dict[str, Any], file_id: str):
+    if not re.match(r"^[a-zA-Z0-9_-]{4,128}$", file_id):
+        return jsonify({"error": "Invalid file_id"}), 400
+    if user.role == "student":
+        enrolled_ids = {s.id for s in user.enrolled_subjects}
+        chapters = Chapter.query.filter(Chapter.subject_id.in_(enrolled_ids)).all() if enrolled_ids else []
+        in_chapter = any(
+            (c.notes_source_file_json or {}).get("file_id") == file_id
+            or any(f.get("file_id") == file_id for f in (c.drive_files_json or []))
+            for c in chapters
+        )
+        in_sub = Submission.query.filter_by(student_id=user.id, drive_file_id=file_id).first() is not None
+        if not in_chapter and not in_sub:
+            return jsonify({"error": "You do not have access to this file."}), 403
+
+    allow_download = user.role == "tutor" and request.args.get("download") == "1"
+    disposition = "attachment" if allow_download else "inline"
+    range_header = request.headers.get("Range")
+
+    # Local fallback file check
+    local_bin = os.path.join(LOCAL_TMP_DIR, f"{file_id}.bin")
+    local_meta = os.path.join(LOCAL_TMP_DIR, f"{file_id}.meta.json")
+    if os.path.exists(local_bin):
+        meta = {"file_name": file_id, "mime_type": "application/octet-stream"}
+        if os.path.exists(local_meta):
+            with open(local_meta, "r", encoding="utf-8") as mf:
+                meta = json.load(mf)
+        fname = meta.get("file_name", file_id).replace('"', "")
+        mime = meta.get("mime_type", "application/octet-stream")
+        total = os.path.getsize(local_bin)
+
+        if range_header:
+            parsed = _parse_byte_range(range_header, total)
+            if not parsed:
+                return Response(status=416, headers={"Content-Range": f"bytes */{total}"})
+            start, end = parsed
+            with open(local_bin, "rb") as bf:
+                bf.seek(start)
+                chunk = bf.read(end - start + 1)
+            resp = Response(chunk, status=206, mimetype=mime)
+            resp.headers["Content-Range"] = f"bytes {start}-{end}/{total}"
+            resp.headers["Content-Length"] = str(len(chunk))
+        else:
+            resp = send_file(local_bin, mimetype=mime, as_attachment=allow_download, download_name=fname)
+        resp.headers["Content-Disposition"] = f'{disposition}; filename="{fname}"'
+        resp.headers["Accept-Ranges"] = "bytes"
+        resp.headers["Cache-Control"] = "no-store, no-cache, must-revalidate, private"
+        resp.headers["X-Content-Type-Options"] = "nosniff"
+        resp.headers["X-Robots-Tag"] = "noindex, nofollow"
+        return resp
+
+    if not _drive_is_configured():
+        return jsonify({"error": "File not found."}), 404
+
+    data, fname, mime, status, content_range, _total = fetch_drive_file_range(file_id, range_header)
+    clean_name = fname.replace('"', "")
+    resp = Response(data, status=206 if status == 206 else 200, mimetype=mime)
+    if status == 206 and content_range:
+        resp.headers["Content-Range"] = content_range
+    resp.headers["Content-Length"] = str(len(data))
+    resp.headers["Content-Disposition"] = f'{disposition}; filename="{clean_name}"'
+    resp.headers["Accept-Ranges"] = "bytes"
+    resp.headers["Cache-Control"] = "no-store, no-cache, must-revalidate, private"
+    resp.headers["X-Content-Type-Options"] = "nosniff"
+    resp.headers["X-Robots-Tag"] = "noindex, nofollow"
+    return resp
+
+
+# =============================================================================
+# HOMEWORK & GRADEBOOK ROUTES
+# =============================================================================
+
+@app.route("/api/homework", methods=["GET"])
+@require_auth
+def list_homework(user: User, _payload: dict[str, Any]):
+    chapter_id = request.args.get("chapter_id", type=int)
+    q = Homework.query
+    if chapter_id:
+        q = q.filter_by(chapter_id=chapter_id)
+    tasks = q.all()
+
+    if user.role == "student":
+        enrolled_ids = {s.id for s in user.enrolled_subjects}
+        allowed_ch_ids = {
+            c.id for c in Chapter.query.filter(Chapter.subject_id.in_(enrolled_ids)).all()
+        } if enrolled_ids else set()
+        tasks = [h for h in tasks if h.chapter_id in allowed_ch_ids]
+        out = []
+        for h in tasks:
+            sub = Submission.query.filter_by(homework_id=h.id, student_id=user.id).first()
+            row = h.to_dict()
+            row["my_submission"] = sub.to_dict() if sub else None
+            out.append(row)
+        return jsonify({"homework": out})
+
+    out = []
+    for h in tasks:
+        ch = db.session.get(Chapter, h.chapter_id)
+        subj = db.session.get(Subject, ch.subject_id) if ch else None
+        row = h.to_dict()
+        row["chapter_title"] = ch.title if ch else ""
+        row["subject_title"] = subj.title if subj else ""
+        out.append(row)
+    return jsonify({"homework": out})
+
+
+@app.route("/api/tutor/homework", methods=["POST"])
+@require_tutor
+def create_homework(_tutor: User, _payload: dict[str, Any]):
+    data = request.get_json(silent=True) or {}
+    chapter_id = int(data.get("chapter_id") or 0)
+    title = str(data.get("title") or "").strip()
+    instructions = str(data.get("instructions") or "").strip()
+    due_date = str(data.get("due_date") or "").strip()
+    max_marks = max(1, min(200, int(data.get("max_marks") or 20)))
+
+    if not db.session.get(Chapter, chapter_id):
+        return jsonify({"error": "Chapter not found."}), 404
+    if not title or not instructions or not due_date:
+        return jsonify({"error": "Title, instructions, and due date are required."}), 400
+
+    hw = Homework(
+        chapter_id=chapter_id,
+        title=title[:180],
+        instructions=instructions,
+        due_date=due_date[:30],
+        max_marks=max_marks,
+    )
+    db.session.add(hw)
+    db.session.commit()
+    return jsonify({"homework": hw.to_dict()}), 201
+
+
+@app.route("/api/student/homework/<int:homework_id>/submit", methods=["POST"])
+@require_auth
+def submit_homework(user: User, _payload: dict[str, Any], homework_id: int):
+    if user.role != "student":
+        return jsonify({"error": "Only students can submit homework."}), 403
+    hw = db.session.get(Homework, homework_id)
+    if not hw:
+        return jsonify({"error": "Homework task not found."}), 404
+    ch = db.session.get(Chapter, hw.chapter_id)
+    if not ch or not any(s.id == ch.subject_id for s in user.enrolled_subjects):
+        return jsonify({"error": "Not enrolled in this subject."}), 403
+    uploaded = request.files.get("file")
+    if not uploaded:
+        return jsonify({"error": "Please select a homework file to upload."}), 400
+
+    subj = db.session.get(Subject, ch.subject_id)
+    stored = upload_bytes_to_drive(
+        uploaded.read(),
+        uploaded.filename or "homework.pdf",
+        uploaded.mimetype or "application/octet-stream",
+        subj.title if subj else "Homework",
+        f"Submissions_HW_{hw.id}",
+    )
+
+    now = dt.datetime.now(dt.timezone.utc)
+    existing = Submission.query.filter_by(homework_id=hw.id, student_id=user.id).first()
+    if existing:
+        existing.drive_file_id = stored["file_id"]
+        existing.file_name = stored["file_name"]
+        existing.submitted_at = now
+        db.session.commit()
+        return jsonify({"submission": existing.to_dict()})
+
+    sub = Submission(
+        homework_id=hw.id,
+        student_id=user.id,
+        drive_file_id=stored["file_id"],
+        file_name=stored["file_name"],
+        submitted_at=now,
+    )
+    user.xp_points = (user.xp_points or 0) + 40
+    db.session.add(sub)
+    db.session.commit()
+    return jsonify({"submission": sub.to_dict(), "xp_awarded": 40}), 201
+
+
+@app.route("/api/tutor/gradebook", methods=["GET"])
+@require_tutor
+def tutor_gradebook(_tutor: User, _payload: dict[str, Any]):
+    subs = Submission.query.order_by(Submission.submitted_at.desc()).all()
+    sub_rows = []
+    for sub in subs:
+        stu = db.session.get(User, sub.student_id)
+        hw = db.session.get(Homework, sub.homework_id)
+        ch = db.session.get(Chapter, hw.chapter_id) if hw else None
+        subj = db.session.get(Subject, ch.subject_id) if ch else None
+        row = sub.to_dict()
+        row["student_name"] = stu.full_name if stu else "Unknown Student"
+        row["homework_title"] = hw.title if hw else "Homework"
+        row["max_marks"] = hw.max_marks if hw else 20
+        row["chapter_title"] = ch.title if ch else ""
+        row["subject_title"] = subj.title if subj else ""
+        sub_rows.append(row)
+
+    atts = ExamAttempt.query.order_by(ExamAttempt.completed_at.desc()).all()
+    att_rows = []
+    for att in atts:
+        stu = db.session.get(User, att.student_id)
+        ch = db.session.get(Chapter, att.chapter_id)
+        subj = db.session.get(Subject, ch.subject_id) if ch else None
+        att_rows.append(
+            {
+                "id": att.id,
+                "chapter_id": att.chapter_id,
+                "student_id": att.student_id,
+                "score": att.score,
+                "total_marks": att.total_marks,
+                "difficulty": att.difficulty,
+                "source": att.source,
+                "attempt_key": att.attempt_key,
+                "exam_title": att.exam_title,
+                "accuracy_pct": att.accuracy_pct,
+                "questions_attempted": att.questions_attempted,
+                "conversation_transcript_json": att.conversation_transcript_json or [],
+                "completed_at": att.completed_at.isoformat(),
+                "student_name": stu.full_name if stu else "Unknown Student",
+                "chapter_title": ch.title if ch else "",
+                "subject_id": subj.id if subj else None,
+                "subject_title": subj.title if subj else "",
+            }
+        )
+    return jsonify({"submissions": sub_rows, "exam_attempts": att_rows})
+
+
+@app.route("/api/tutor/submissions/<int:submission_id>/grade", methods=["PATCH"])
+@require_tutor
+def grade_submission(_tutor: User, _payload: dict[str, Any], submission_id: int):
+    sub = db.session.get(Submission, submission_id)
+    if not sub:
+        return jsonify({"error": "Submission not found."}), 404
+    hw = db.session.get(Homework, sub.homework_id)
+    max_marks = hw.max_marks if hw else 100
+    data = request.get_json(silent=True) or {}
+    try:
+        marks = int(data.get("marks_awarded"))
+    except (TypeError, ValueError):
+        return jsonify({"error": f"Marks must be between 0 and {max_marks}."}), 400
+    if marks < 0 or marks > max_marks:
+        return jsonify({"error": f"Marks must be between 0 and {max_marks}."}), 400
+    sub.marks_awarded = marks
+    sub.tutor_feedback = str(data.get("tutor_feedback") or "").strip()
+    db.session.commit()
+    return jsonify({"submission": sub.to_dict()})
+
+
+# =============================================================================
+# HTML EXAM AUTO-SYNC & GEMINI AI LAB / EXAM ROUTES
+# =============================================================================
+
+@app.route("/api/student/chapters/<int:chapter_id>/html-exam-sync", methods=["POST"])
+@require_auth
+def sync_student_html_exam(user: User, _payload: dict[str, Any], chapter_id: int):
+    ch = db.session.get(Chapter, chapter_id)
+    if not ch:
+        return jsonify({"error": "Chapter not found."}), 404
+    if user.role == "student" and not any(s.id == ch.subject_id for s in user.enrolled_subjects):
         return jsonify({"error": "Not enrolled in this subject."}), 403
 
     data = request.get_json(silent=True) or {}
-    total_marks = max(1, min(1000, int(round(float(data.get("total_marks") or ch.exam_max_marks or 20)))))
+    total_marks = max(1, min(10000, int(round(float(data.get("total_marks") or ch.exam_max_marks or 20)))))
     score = max(0, min(total_marks, int(round(float(data.get("score") or 0)))))
     accuracy_pct = (
         max(0, min(100, int(round(float(data["accuracy_pct"])))))
         if data.get("accuracy_pct") is not None
         else round((score / total_marks) * 100)
     )
-    questions_attempted = max(0, min(1000, int(round(float(data.get("questions_attempted") or 0)))))
+    questions_attempted = max(
+        0,
+        min(1000, int(round(float(data.get("questions_attempted") or data.get("attempted_count") or 0)))),
+    )
     attempt_key = str(data.get("attempt_key") or f"html-{chapter_id}-{user.id}")[:120]
     exam_title = str(data.get("exam_title") or ch.exam_html_title or ch.title)[:180]
     target_xp = max(10, round((score / total_marks) * 100))
@@ -947,79 +1707,18 @@ def sync_student_html_exam(user: User, _payload: dict[str, Any], chapter_id: int
     )
 
 
-@app.route("/api/tutor/chapters/<int:chapter_id>/files", methods=["POST"])
-@require_tutor
-def upload_chapter_file(_tutor: User, _payload: dict[str, Any], chapter_id: int):
-    ch = db.session.get(Chapter, chapter_id)
-    if not ch:
-        return jsonify({"error": "Chapter not found."}), 404
-    uploaded = request.files.get("file")
-    if not uploaded:
-        return jsonify({"error": "No file attached."}), 400
-    subj = db.session.get(Subject, ch.subject_id)
-    meta = upload_bytes_to_drive(
-        uploaded.read(),
-        uploaded.filename or "study_material.pdf",
-        uploaded.mimetype or "application/octet-stream",
-        subj.title if subj else f"Subject_{ch.subject_id}",
-        f"Chapter_{ch.chapter_number}_{ch.title[:30]}",
-    )
-    files = list(ch.drive_files_json or [])
-    files.append(meta)
-    ch.drive_files_json = files
-    db.session.commit()
-    return jsonify({"file": meta}), 201
-
-
-@app.route("/api/tutor/chapters/<int:chapter_id>/note-file", methods=["DELETE"])
-@require_tutor
-def remove_chapter_note_file(_tutor: User, _payload: dict[str, Any], chapter_id: int):
-    ch = db.session.get(Chapter, chapter_id)
-    if not ch:
-        return jsonify({"error": "Chapter not found."}), 404
-    ch.notes_source_file_json = None
-    db.session.commit()
-    return jsonify({"chapter": ch.to_dict()})
-
-
-@app.route("/api/files/<file_id>", methods=["GET"])
-@require_auth
-def proxy_drive_file(user: User, _payload: dict[str, Any], file_id: str):
-    if not re.match(r"^[a-zA-Z0-9_-]{4,128}$", file_id):
-        return jsonify({"error": "Invalid file_id"}), 400
-    if user.role == "student":
-        enrolled_ids = {s.id for s in user.enrolled_subjects}
-        chapters = Chapter.query.filter(Chapter.subject_id.in_(enrolled_ids)).all() if enrolled_ids else []
-        in_chapter = any(
-            (c.notes_source_file_json or {}).get("file_id") == file_id
-            or any(f.get("file_id") == file_id for f in (c.drive_files_json or []))
-            for c in chapters
-        )
-        in_sub = Submission.query.filter_by(student_id=user.id, drive_file_id=file_id).first() is not None
-        if not in_chapter and not in_sub:
-            return jsonify({"error": "You do not have access to this file."}), 403
-    buf, fname, mime = download_bytes_from_drive(file_id)
-    # Students are strictly view-only; never allow attachment downloads for students
-    as_attach = user.role == "tutor" and request.args.get("download") == "1"
-    resp = send_file(buf, mimetype=mime, as_attachment=as_attach, download_name=fname)
-    resp.headers["Cache-Control"] = "no-store, no-cache, must-revalidate, private"
-    resp.headers["X-Content-Type-Options"] = "nosniff"
-    return resp
-
-
-# =============================================================================
-# GEMINI AI INTERACTIVE LAB & EXAM ROUTES (google-genai Python SDK)
-# =============================================================================
-
 def _get_genai_client() -> genai.Client:
-    return genai.Client(api_key=os.environ["GEMINI_API_KEY"])
+    api_key = os.getenv("GEMINI_API_KEY", "").strip()
+    if not api_key:
+        raise RuntimeError("GEMINI_API_KEY is not configured in Vercel Environment Variables.")
+    return genai.Client(api_key=api_key)
 
 
 @app.route("/api/tutor/gemini/generate-lab", methods=["POST"])
 @require_tutor
 def generate_lab(_tutor: User, _payload: dict[str, Any]):
     data = request.get_json(silent=True) or {}
-    ch = db.session.get(Chapter, int(data.get("chapter_id", 0)))
+    ch = db.session.get(Chapter, int(data.get("chapter_id") or 0))
     if not ch:
         return jsonify({"error": "Chapter not found."}), 404
     subj = db.session.get(Subject, ch.subject_id)
@@ -1042,8 +1741,104 @@ def generate_lab(_tutor: User, _payload: dict[str, Any]):
     return jsonify({"html": html})
 
 
+@app.route("/api/student/exams/start", methods=["POST"])
+@require_auth
+def start_ai_exam(_user: User, _payload: dict[str, Any]):
+    data = request.get_json(silent=True) or {}
+    ch = db.session.get(Chapter, int(data.get("chapter_id") or 0))
+    if not ch:
+        return jsonify({"error": "Chapter not found."}), 404
+    difficulty = str(data.get("difficulty") or "Standard")
+    if difficulty not in ("Starter", "Standard", "Boss Level"):
+        difficulty = "Standard"
+    subj = db.session.get(Subject, ch.subject_id)
+    client = _get_genai_client()
+    prompt = (
+        f"Generate 4 {difficulty}-level exam questions for {subj.title if subj else 'Study'} — {ch.title}.\n"
+        f"Notes:\n{ch.study_notes_markdown[:3500]}\n"
+        "Return ONLY valid JSON array of objects with keys: id (string), type ('mcq' or 'short'), "
+        "prompt (string), options (array of 4 strings for mcq or omitted), max_marks (int 2-5), "
+        "rubric (string), hint (string)."
+    )
+    resp = client.models.generate_content(model=GEMINI_MODEL, contents=prompt)
+    raw = re.sub(r"^```(?:json)?\s*|\s*```$", "", (resp.text or "[]").strip(), flags=re.I)
+    questions = json.loads(raw)
+    return jsonify({"questions": questions, "difficulty": difficulty, "chapter_id": ch.id})
+
+
+@app.route("/api/student/exams/grade-answer", methods=["POST"])
+@require_auth
+def grade_ai_answer(_user: User, _payload: dict[str, Any]):
+    data = request.get_json(silent=True) or {}
+    question = data.get("question")
+    student_answer = str(data.get("student_answer") or "").strip()
+    is_retry = bool(data.get("is_retry_after_hint"))
+    if not question or not student_answer:
+        return jsonify({"error": "Question and student answer are required."}), 400
+    client = _get_genai_client()
+    prompt = (
+        f"Grade this student answer.\nQuestion: {json.dumps(question)}\n"
+        f"Student Answer: {student_answer}\nRetry after hint: {is_retry}\n"
+        "Return ONLY valid JSON object with keys: is_correct (bool), marks_awarded (int), "
+        "feedback (string), hint (string), should_retry (bool)."
+    )
+    resp = client.models.generate_content(model=GEMINI_MODEL, contents=prompt)
+    raw = re.sub(r"^```(?:json)?\s*|\s*```$", "", (resp.text or "{}").strip(), flags=re.I)
+    return jsonify(json.loads(raw))
+
+
+@app.route("/api/student/exams/complete", methods=["POST"])
+@require_auth
+def complete_ai_exam(user: User, _payload: dict[str, Any]):
+    data = request.get_json(silent=True) or {}
+    chapter_id = int(data.get("chapter_id") or 0)
+    if not db.session.get(Chapter, chapter_id):
+        return jsonify({"error": "Chapter not found."}), 404
+    difficulty = str(data.get("difficulty") or "Standard")
+    if difficulty not in ("Starter", "Standard", "Boss Level"):
+        difficulty = "Standard"
+    transcript = data.get("transcript") if isinstance(data.get("transcript"), list) else []
+    score = sum(max(0, int(e.get("marks_awarded") or 0)) for e in transcript if isinstance(e, dict))
+    total_marks = max(
+        1, sum(max(1, int(e.get("max_marks") or 1)) for e in transcript if isinstance(e, dict))
+    )
+    mult = {"Starter": 0.9, "Standard": 1.0, "Boss Level": 1.35}.get(difficulty, 1.0)
+    xp_earned = max(15, round(((score / total_marks) * 120) * mult))
+    now = dt.datetime.now(dt.timezone.utc)
+    att = ExamAttempt(
+        chapter_id=chapter_id,
+        student_id=user.id,
+        score=score,
+        total_marks=total_marks,
+        difficulty=difficulty,
+        source="ai",
+        xp_awarded=xp_earned,
+        conversation_transcript_json=transcript,
+        completed_at=now,
+    )
+    user.xp_points = (user.xp_points or 0) + xp_earned
+    db.session.add(att)
+    db.session.commit()
+    return jsonify(
+        {
+            "attempt": {
+                "id": att.id,
+                "chapter_id": att.chapter_id,
+                "student_id": att.student_id,
+                "score": att.score,
+                "total_marks": att.total_marks,
+                "difficulty": att.difficulty,
+                "conversation_transcript_json": att.conversation_transcript_json,
+                "completed_at": att.completed_at.isoformat(),
+            },
+            "xp_earned": xp_earned,
+            "new_xp_total": user.xp_points,
+        }
+    ), 201
+
+
 # =============================================================================
-# ATTENDANCE & ACTIVE STUDY-TIME HEARTBEAT TRACKING (Section 8)
+# ATTENDANCE, ACTIVE STUDY-TIME & STUDENT PROGRESS ROUTES
 # =============================================================================
 
 @app.route("/api/track/heartbeat", methods=["POST"])
@@ -1086,6 +1881,70 @@ def track_heartbeat(user: User, payload: dict[str, Any]):
             "session_id": session.id,
             "session_duration_seconds": session.duration_seconds,
             "total_study_seconds": user.total_study_seconds,
+        }
+    )
+
+
+@app.route("/api/student/progress", methods=["GET"])
+@require_auth
+def student_progress(user: User, _payload: dict[str, Any]):
+    now = dt.datetime.now(dt.timezone.utc)
+    week_cutoff = now - dt.timedelta(days=7)
+    sessions = StudySession.query.filter_by(student_id=user.id).all()
+    weekly_sec = sum(
+        s.duration_seconds for s in sessions if s.last_active_at and s.last_active_at >= week_cutoff
+    )
+    active_days = {(s.last_active_at or s.login_at).date().isoformat() for s in sessions}
+
+    attempts = (
+        ExamAttempt.query.filter_by(student_id=user.id)
+        .order_by(ExamAttempt.completed_at.asc())
+        .all()
+    )
+    subject_mastery = []
+    for subj in user.enrolled_subjects:
+        ch_ids = {c.id for c in Chapter.query.filter_by(subject_id=subj.id).all()}
+        subj_atts = [a for a in attempts if a.chapter_id in ch_ids]
+        avg_pct = (
+            round(
+                sum((a.score / max(1, a.total_marks)) * 100 for a in subj_atts) / len(subj_atts)
+            )
+            if subj_atts
+            else 0
+        )
+        subj_sec = sum(s.duration_seconds for s in sessions if s.current_subject_id == subj.id)
+        subject_mastery.append(
+            {
+                "subject_id": subj.id,
+                "subject_title": subj.title,
+                "color_accent": subj.color_accent,
+                "avg_score_pct": avg_pct,
+                "study_minutes": round(subj_sec / 60),
+                "exams_completed": len(subj_atts),
+            }
+        )
+
+    exam_trend = []
+    for idx, att in enumerate(attempts[-8:], start=1):
+        ch = db.session.get(Chapter, att.chapter_id)
+        exam_trend.append(
+            {
+                "label": f"Exam {idx}",
+                "score_pct": round((att.score / max(1, att.total_marks)) * 100),
+                "difficulty": att.difficulty,
+                "chapter_title": ch.title if ch else f"Chapter {att.chapter_id}",
+            }
+        )
+
+    return jsonify(
+        {
+            "total_study_seconds": user.total_study_seconds or 0,
+            "weekly_study_seconds": weekly_sec,
+            "xp_points": user.xp_points or 0,
+            "streak_days": max(1, len(active_days)),
+            "login_count": user.login_count or 0,
+            "subject_mastery": subject_mastery,
+            "exam_trend": exam_trend,
         }
     )
 
@@ -1145,7 +2004,13 @@ def tutor_analytics(_tutor: User, _payload: dict[str, Any]):
     for offset in range(6, -1, -1):
         day = (now - dt.timedelta(days=offset)).date()
         day_str = day.isoformat()
-        bucket = {"date": day_str, "label": day.strftime("%a %d"), "total_minutes": 0, "login_events": 0, "by_student": {}}
+        bucket = {
+            "date": day_str,
+            "label": day.strftime("%a %d"),
+            "total_minutes": 0,
+            "login_events": 0,
+            "by_student": {},
+        }
         for s in all_sessions:
             if s.login_at.date() == day:
                 mins = round(s.duration_seconds / 60)
