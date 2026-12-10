@@ -14,6 +14,7 @@ import os
 import re
 import secrets
 import tempfile
+import time
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -25,10 +26,12 @@ from dotenv import load_dotenv
 from flask import Flask, Response, jsonify, request, send_file
 from flask_sqlalchemy import SQLAlchemy
 from google import genai
+from google.genai import types as genai_types
 from google.auth.transport.requests import Request as GoogleAuthRequest
 from google.oauth2.credentials import Credentials
 from googleapiclient.discovery import build
 from googleapiclient.http import MediaIoBaseDownload, MediaIoBaseUpload
+from werkzeug.exceptions import HTTPException
 from werkzeug.utils import secure_filename
 
 load_dotenv()
@@ -69,7 +72,8 @@ def _resolve_jwt_secret() -> str:
 
 JWT_SECRET = _resolve_jwt_secret()
 AUTH_COOKIE = "aetherlearn_session"
-GEMINI_MODEL = "gemini-2.5-flash"
+GEMINI_MODEL = os.getenv("GEMINI_MODEL", "gemini-4-hydrogen").strip() or "gemini-4-hydrogen"
+GEMINI_FALLBACK_MODEL = "gemini-2.5-flash"
 
 db = SQLAlchemy(app)
 _bootstrapped = False
@@ -87,7 +91,18 @@ def handle_not_found(_err):
 
 @app.errorhandler(500)
 def handle_server_error(err):
-    return jsonify({"error": str(err) if str(err) else "Internal server error."}), 500
+    orig = getattr(err, "original_exception", None)
+    msg = str(orig) if orig else (str(err) if str(err) else "Internal server error.")
+    return jsonify({"error": msg}), 500
+
+
+@app.errorhandler(Exception)
+def handle_unexpected_exception(err):
+    if isinstance(err, HTTPException):
+        orig = getattr(err, "original_exception", None)
+        msg = str(orig) if orig else err.description
+        return jsonify({"error": msg}), err.code or 500
+    return jsonify({"error": str(err) or "Unexpected server error."}), 500
 
 
 # =============================================================================
@@ -316,7 +331,15 @@ def _drive_is_configured() -> bool:
     )
 
 
+_DRIVE_CREDS_CACHE: dict[str, Any] = {"creds": None, "expires_at": 0.0}
+_DRIVE_META_CACHE: dict[str, tuple[float, str, str, int | None]] = {}
+
+
 def _get_drive_credentials() -> Credentials:
+    now = time.time()
+    cached = _DRIVE_CREDS_CACHE.get("creds")
+    if cached is not None and cached.token and now < float(_DRIVE_CREDS_CACHE.get("expires_at", 0.0)):
+        return cached
     creds = Credentials(
         token=None,
         refresh_token=os.environ["GOOGLE_REFRESH_TOKEN"].strip(),
@@ -326,6 +349,9 @@ def _get_drive_credentials() -> Credentials:
         scopes=["https://www.googleapis.com/auth/drive.file"],
     )
     creds.refresh(GoogleAuthRequest())
+    # Google OAuth access tokens are valid ~3600s; reuse in-memory for 50 minutes to keep PDF chunking fast
+    _DRIVE_CREDS_CACHE["creds"] = creds
+    _DRIVE_CREDS_CACHE["expires_at"] = now + 3000.0
     return creds
 
 
@@ -471,11 +497,13 @@ def upload_bytes_to_drive(
     }
 
 
-def fetch_drive_file_range(
-    file_id: str,
-    range_header: str | None,
-) -> tuple[bytes, str, str, int, str | None, int | None]:
-    """Fetch a full or byte-ranged slice from Google Drive so huge PDFs stream cleanly on Vercel."""
+def get_drive_file_meta(file_id: str) -> tuple[str, str, int | None]:
+    """Cached Google Drive metadata lookup (avoids extra round-trip on every PDF byte-range chunk)."""
+    now = time.time()
+    cached = _DRIVE_META_CACHE.get(file_id)
+    if cached and now < cached[0]:
+        return cached[1], cached[2], cached[3]
+
     creds = _get_drive_credentials()
     meta_url = f"https://www.googleapis.com/drive/v3/files/{urllib.parse.quote(file_id)}?fields=name,mimeType,size"
     meta_req = urllib.request.Request(meta_url, headers={"Authorization": f"Bearer {creds.token}"})
@@ -485,6 +513,17 @@ def fetch_drive_file_range(
     fname = meta.get("name", file_id)
     mime = meta.get("mimeType", "application/octet-stream")
     total_size = int(meta["size"]) if str(meta.get("size", "")).isdigit() else None
+    _DRIVE_META_CACHE[file_id] = (now + 600.0, fname, mime, total_size)
+    return fname, mime, total_size
+
+
+def fetch_drive_file_range(
+    file_id: str,
+    range_header: str | None,
+) -> tuple[bytes, str, str, int, str | None, int | None]:
+    """Fetch a byte-ranged slice from Google Drive using cached OAuth token & metadata."""
+    fname, mime, total_size = get_drive_file_meta(file_id)
+    creds = _get_drive_credentials()
 
     dl_headers = {"Authorization": f"Bearer {creds.token}"}
     if range_header:
@@ -492,7 +531,7 @@ def fetch_drive_file_range(
 
     media_url = f"https://www.googleapis.com/drive/v3/files/{urllib.parse.quote(file_id)}?alt=media"
     media_req = urllib.request.Request(media_url, headers=dl_headers)
-    with urllib.request.urlopen(media_req, timeout=60) as dresp:
+    with urllib.request.urlopen(media_req, timeout=55) as dresp:
         status = getattr(dresp, "status", 200)
         content_range = dresp.headers.get("Content-Range")
         data = dresp.read()
@@ -1367,7 +1406,7 @@ def remove_chapter_note_file(_tutor: User, _payload: dict[str, Any], chapter_id:
     return jsonify({"chapter": ch.to_dict()})
 
 
-@app.route("/api/files/<file_id>", methods=["GET"])
+@app.route("/api/files/<file_id>", methods=["GET", "HEAD"])
 @require_auth
 def proxy_drive_file(user: User, _payload: dict[str, Any], file_id: str):
     if not re.match(r"^[a-zA-Z0-9_-]{4,128}$", file_id):
@@ -1400,7 +1439,10 @@ def proxy_drive_file(user: User, _payload: dict[str, Any], file_id: str):
         mime = meta.get("mime_type", "application/octet-stream")
         total = os.path.getsize(local_bin)
 
-        if range_header:
+        if request.method == "HEAD":
+            resp = Response(b"", status=200, mimetype=mime)
+            resp.headers["Content-Length"] = str(total)
+        elif range_header:
             parsed = _parse_byte_range(range_header, total)
             if not parsed:
                 return Response(status=416, headers={"Content-Range": f"bytes */{total}"})
@@ -1422,6 +1464,19 @@ def proxy_drive_file(user: User, _payload: dict[str, Any], file_id: str):
 
     if not _drive_is_configured():
         return jsonify({"error": "File not found."}), 404
+
+    if request.method == "HEAD":
+        fname, mime, total_size = get_drive_file_meta(file_id)
+        clean_name = fname.replace('"', "")
+        resp = Response(b"", status=200, mimetype=mime)
+        if total_size is not None:
+            resp.headers["Content-Length"] = str(total_size)
+        resp.headers["Content-Disposition"] = f'{disposition}; filename="{clean_name}"'
+        resp.headers["Accept-Ranges"] = "bytes"
+        resp.headers["Cache-Control"] = "no-store, no-cache, must-revalidate, private"
+        resp.headers["X-Content-Type-Options"] = "nosniff"
+        resp.headers["X-Robots-Tag"] = "noindex, nofollow"
+        return resp
 
     data, fname, mime, status, content_range, _total = fetch_drive_file_range(file_id, range_header)
     clean_name = fname.replace('"', "")
@@ -1710,81 +1765,176 @@ def sync_student_html_exam(user: User, _payload: dict[str, Any], chapter_id: int
 def _get_genai_client() -> genai.Client:
     api_key = os.getenv("GEMINI_API_KEY", "").strip()
     if not api_key:
-        raise RuntimeError("GEMINI_API_KEY is not configured in Vercel Environment Variables.")
+        raise RuntimeError(
+            "GEMINI_API_KEY is missing in this deployment. Add it in Vercel Project Settings -> Environment Variables and click Redeploy."
+        )
     return genai.Client(api_key=api_key)
+
+
+def _generate_with_gemini(prompt: str, json_mode: bool = False) -> str:
+    client = _get_genai_client()
+    config = (
+        genai_types.GenerateContentConfig(response_mime_type="application/json")
+        if json_mode
+        else None
+    )
+    models_to_try = [GEMINI_MODEL]
+    if GEMINI_FALLBACK_MODEL not in models_to_try:
+        models_to_try.append(GEMINI_FALLBACK_MODEL)
+
+    last_err: Exception | None = None
+    for idx, model_name in enumerate(models_to_try):
+        try:
+            resp = client.models.generate_content(
+                model=model_name,
+                contents=prompt,
+                config=config,
+            )
+            return (resp.text or "").strip()
+        except Exception as err:
+            last_err = err
+            msg_upper = str(err).upper()
+            # Only fall back to the next model alias when the first model ID is NOT_FOUND on the user's external API key
+            if idx == 0 and ("404" in msg_upper or "NOT_FOUND" in msg_upper or "NOT FOUND" in msg_upper):
+                continue
+            raise
+    if last_err:
+        raise last_err
+    return ""
+
+
+def _format_gemini_error(err: Exception) -> tuple[dict[str, str], int]:
+    raw = str(err) or "Gemini request failed."
+    upper = raw.upper()
+    if "GEMINI_API_KEY IS MISSING" in upper:
+        return {"error": raw}, 400
+    if "API_KEY_INVALID" in upper or "API KEY NOT VALID" in upper or "PERMISSION_DENIED" in upper:
+        return {
+            "error": "Your GEMINI_API_KEY was rejected by Google AI. Verify the key in Vercel Environment Variables and click Redeploy."
+        }, 400
+    if "RESOURCE_EXHAUSTED" in upper or "429" in upper or "QUOTA" in upper:
+        return {
+            "error": "Gemini API quota limit reached for this key. Wait a moment or check your billing/quota in Google AI Studio."
+        }, 429
+    return {"error": f"Gemini AI error: {raw[:260]}"}, 502
 
 
 @app.route("/api/tutor/gemini/generate-lab", methods=["POST"])
 @require_tutor
 def generate_lab(_tutor: User, _payload: dict[str, Any]):
-    data = request.get_json(silent=True) or {}
-    ch = db.session.get(Chapter, int(data.get("chapter_id") or 0))
-    if not ch:
-        return jsonify({"error": "Chapter not found."}), 404
-    subj = db.session.get(Subject, ch.subject_id)
-    client = _get_genai_client()
+    try:
+        data = request.get_json(silent=True) or {}
+        ch = db.session.get(Chapter, int(data.get("chapter_id") or 0))
+        if not ch:
+            return jsonify({"error": "Chapter not found."}), 404
+        subj = db.session.get(Subject, ch.subject_id)
 
-    existing = data.get("existing_html")
-    refine = str(data.get("refinement_prompt", "")).strip()
-    concept = str(data.get("concept_prompt", "")).strip() or ch.title
+        existing = data.get("existing_html")
+        refine = str(data.get("refinement_prompt", "")).strip()
+        concept = str(data.get("concept_prompt", "")).strip() or ch.title
 
-    prompt = (
-        f"Refine this HTML5 simulation for {subj.title if subj else ''} - {ch.title}.\n"
-        f"Changes requested: {refine}\n\nExisting HTML:\n{existing}"
-        if existing and refine
-        else f"Create a single-file dark neo-glass (#090D16, #00F5D4, #9D4EDD, #FFBE0B) "
-        f"interactive HTML5/CSS/JS learning simulation for {ch.title}. Focus: {concept}.\n"
-        f"Notes:\n{ch.study_notes_markdown[:3000]}\nReturn ONLY raw valid HTML."
-    )
-    resp = client.models.generate_content(model=GEMINI_MODEL, contents=prompt)
-    html = re.sub(r"^```(?:html)?\s*|\s*```$", "", (resp.text or "").strip(), flags=re.I)
-    return jsonify({"html": html})
+        prompt = (
+            f"Refine this HTML5 simulation for {subj.title if subj else ''} - {ch.title}.\n"
+            f"Changes requested: {refine}\n\nExisting HTML:\n{existing}\nReturn ONLY raw valid HTML."
+            if existing and refine
+            else f"Create a single-file dark neo-glass (#090D16, #00F5D4, #9D4EDD, #FFBE0B) "
+            f"interactive HTML5/CSS/JS learning simulation for {ch.title}. Focus: {concept}.\n"
+            f"Must work offline inside a sandboxed iframe with zero external CDN links.\n"
+            f"Notes:\n{ch.study_notes_markdown[:3000]}\nReturn ONLY raw valid HTML starting with <!doctype html>."
+        )
+        raw_text = _generate_with_gemini(prompt, json_mode=False)
+        html = re.sub(r"^```(?:html)?\s*|\s*```$", "", raw_text, flags=re.I).strip()
+        if not html:
+            return jsonify({"error": "Gemini returned an empty simulation. Please try again."}), 502
+        return jsonify({"html": html})
+    except Exception as err:
+        body, status = _format_gemini_error(err)
+        return jsonify(body), status
 
 
 @app.route("/api/student/exams/start", methods=["POST"])
 @require_auth
 def start_ai_exam(_user: User, _payload: dict[str, Any]):
-    data = request.get_json(silent=True) or {}
-    ch = db.session.get(Chapter, int(data.get("chapter_id") or 0))
-    if not ch:
-        return jsonify({"error": "Chapter not found."}), 404
-    difficulty = str(data.get("difficulty") or "Standard")
-    if difficulty not in ("Starter", "Standard", "Boss Level"):
-        difficulty = "Standard"
-    subj = db.session.get(Subject, ch.subject_id)
-    client = _get_genai_client()
-    prompt = (
-        f"Generate 4 {difficulty}-level exam questions for {subj.title if subj else 'Study'} — {ch.title}.\n"
-        f"Notes:\n{ch.study_notes_markdown[:3500]}\n"
-        "Return ONLY valid JSON array of objects with keys: id (string), type ('mcq' or 'short'), "
-        "prompt (string), options (array of 4 strings for mcq or omitted), max_marks (int 2-5), "
-        "rubric (string), hint (string)."
-    )
-    resp = client.models.generate_content(model=GEMINI_MODEL, contents=prompt)
-    raw = re.sub(r"^```(?:json)?\s*|\s*```$", "", (resp.text or "[]").strip(), flags=re.I)
-    questions = json.loads(raw)
-    return jsonify({"questions": questions, "difficulty": difficulty, "chapter_id": ch.id})
+    try:
+        data = request.get_json(silent=True) or {}
+        ch = db.session.get(Chapter, int(data.get("chapter_id") or 0))
+        if not ch:
+            return jsonify({"error": "Chapter not found."}), 404
+        difficulty = str(data.get("difficulty") or "Standard")
+        if difficulty not in ("Starter", "Standard", "Boss Level"):
+            difficulty = "Standard"
+        subj = db.session.get(Subject, ch.subject_id)
+        prompt = (
+            f"Generate an engaging 4-question {difficulty}-level exam for {subj.title if subj else 'Study'} — {ch.title}.\n"
+            f"Notes:\n{ch.study_notes_markdown[:3500]}\n"
+            "Return ONLY a valid JSON array of 4 objects. Mix types: 'mcq' (with 4 options), 'fill_blank', and 'short_answer'.\n"
+            "Each object MUST have keys: id (string), type ('mcq' | 'fill_blank' | 'short_answer'), "
+            "prompt (string), options (array of 4 strings for mcq, omit or empty array otherwise), "
+            "correct_answer (string), max_marks (integer totaling 10 across all 4 questions), topic_tag (string)."
+        )
+        raw_text = _generate_with_gemini(prompt, json_mode=True)
+        raw = re.sub(r"^```(?:json)?\s*|\s*```$", "", raw_text or "[]", flags=re.I)
+        questions = json.loads(raw)
+        if not isinstance(questions, list) or not questions:
+            return jsonify({"error": "Could not generate exam questions. Please try again."}), 502
+        normalized = []
+        for idx, q in enumerate(questions):
+            if not isinstance(q, dict):
+                continue
+            qtype = q.get("type") if q.get("type") in ("mcq", "fill_blank", "short_answer") else "short_answer"
+            item: dict[str, Any] = {
+                "id": str(q.get("id") or f"q{idx + 1}"),
+                "type": qtype,
+                "prompt": str(q.get("prompt") or ""),
+                "correct_answer": str(q.get("correct_answer") or ""),
+                "max_marks": max(1, int(q.get("max_marks") or 2)),
+                "topic_tag": str(q.get("topic_tag") or ch.title),
+            }
+            if qtype == "mcq":
+                item["options"] = q.get("options") if isinstance(q.get("options"), list) else []
+            normalized.append(item)
+        return jsonify({"questions": normalized, "difficulty": difficulty, "chapter_id": ch.id})
+    except Exception as err:
+        body, status = _format_gemini_error(err)
+        return jsonify(body), status
 
 
 @app.route("/api/student/exams/grade-answer", methods=["POST"])
 @require_auth
 def grade_ai_answer(_user: User, _payload: dict[str, Any]):
-    data = request.get_json(silent=True) or {}
-    question = data.get("question")
-    student_answer = str(data.get("student_answer") or "").strip()
-    is_retry = bool(data.get("is_retry_after_hint"))
-    if not question or not student_answer:
-        return jsonify({"error": "Question and student answer are required."}), 400
-    client = _get_genai_client()
-    prompt = (
-        f"Grade this student answer.\nQuestion: {json.dumps(question)}\n"
-        f"Student Answer: {student_answer}\nRetry after hint: {is_retry}\n"
-        "Return ONLY valid JSON object with keys: is_correct (bool), marks_awarded (int), "
-        "feedback (string), hint (string), should_retry (bool)."
-    )
-    resp = client.models.generate_content(model=GEMINI_MODEL, contents=prompt)
-    raw = re.sub(r"^```(?:json)?\s*|\s*```$", "", (resp.text or "{}").strip(), flags=re.I)
-    return jsonify(json.loads(raw))
+    try:
+        data = request.get_json(silent=True) or {}
+        question = data.get("question")
+        student_answer = str(data.get("student_answer") or "").strip()
+        is_retry = bool(data.get("is_retry_after_hint"))
+        if not isinstance(question, dict) or not student_answer:
+            return jsonify({"error": "Question and student answer are required."}), 400
+        max_marks = max(1, int(question.get("max_marks") or 2))
+        qtype = str(question.get("type") or "short_answer")
+        prompt = (
+            f"Grade this student answer.\nQuestion: {json.dumps(question)}\n"
+            f"Student Answer: {student_answer}\nAlready Received Hint Previously: {'YES' if is_retry else 'NO'}\n"
+            "Return ONLY a valid JSON object with keys: is_correct (boolean), "
+            f"marks_awarded (integer from 0 to {max_marks}), feedback (string), "
+            "needs_hint_followup (boolean; true ONLY for short_answer if partially right/stuck and retry is NO), "
+            "hint (optional 1-sentence coaching hint string)."
+        )
+        raw_text = _generate_with_gemini(prompt, json_mode=True)
+        raw = re.sub(r"^```(?:json)?\s*|\s*```$", "", raw_text or "{}", flags=re.I)
+        graded = json.loads(raw)
+        allow_followup = qtype == "short_answer" and (not is_retry) and bool(graded.get("needs_hint_followup"))
+        return jsonify(
+            {
+                "is_correct": bool(graded.get("is_correct")),
+                "marks_awarded": max(0, min(max_marks, int(graded.get("marks_awarded") or 0))),
+                "feedback": str(graded.get("feedback") or "Answer recorded."),
+                "needs_hint_followup": allow_followup,
+                "hint": str(graded.get("hint") or "Review the core concept and try once more.") if allow_followup else None,
+            }
+        )
+    except Exception as err:
+        body, status = _format_gemini_error(err)
+        return jsonify(body), status
 
 
 @app.route("/api/student/exams/complete", methods=["POST"])

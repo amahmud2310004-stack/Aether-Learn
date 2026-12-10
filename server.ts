@@ -1123,6 +1123,11 @@ app.get('/api/files/:fileId', requireAuth, async (req: AuthedRequest, res) => {
     const localInfo = getLocalFileStreamInfo(fileId);
     if (localInfo) {
       setCommonHeaders(localInfo.fileName, localInfo.mimeType);
+      if (req.method === 'HEAD') {
+        res.setHeader('Content-Length', String(localInfo.sizeBytes));
+        res.status(200).end();
+        return;
+      }
       const rangeHeader = req.headers.range;
       if (rangeHeader) {
         const parsedRange = parseByteRange(rangeHeader, localInfo.sizeBytes);

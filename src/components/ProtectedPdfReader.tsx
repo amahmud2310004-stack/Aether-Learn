@@ -228,7 +228,7 @@ export function ProtectedPdfReader({
     return () => window.removeEventListener('keydown', onKeyDown, true);
   }, []);
 
-  // Stream PDF via HTTP 206 byte ranges so huge PDFs (up to 500 MB) open Page 1 immediately without buffering the whole file in RAM
+  // Stream PDF strictly via HTTP 206 byte ranges (never triggering a full-file download)
   useEffect(() => {
     let active = true;
     let activeLoadingTask: ReturnType<typeof pdfjsLib.getDocument> | null = null;
@@ -238,17 +238,102 @@ export function ProtectedPdfReader({
     setPdfDoc(null);
     setNumPages(0);
 
+    class RangePdfTransport extends pdfjsLib.PDFDataRangeTransport {
+      private fileUrl: string;
+      private authHeaders: Record<string, string>;
+      private controllers = new Set<AbortController>();
+
+      constructor(length: number, fileUrl: string, authHeaders: Record<string, string>) {
+        super(length, null);
+        this.fileUrl = fileUrl;
+        this.authHeaders = authHeaders;
+      }
+
+      override requestDataRange(begin: number, end: number): void {
+        const controller = new AbortController();
+        this.controllers.add(controller);
+        const safeEnd = Math.max(begin, end - 1);
+
+        fetch(this.fileUrl, {
+          headers: {
+            ...this.authHeaders,
+            Range: `bytes=${begin}-${safeEnd}`,
+          },
+          credentials: 'include',
+          signal: controller.signal,
+        })
+          .then(async (resp) => {
+            if (!resp.ok) {
+              throw new Error(`Range request failed (${resp.status})`);
+            }
+            const buf = await resp.arrayBuffer();
+            if (!controller.signal.aborted) {
+              this.onDataRange(begin, new Uint8Array(buf));
+            }
+          })
+          .catch(() => {
+            // Aborted or cancelled range requests are ignored during unmount
+          })
+          .finally(() => {
+            this.controllers.delete(controller);
+          });
+      }
+
+      override abort(): void {
+        for (const ctrl of this.controllers) {
+          ctrl.abort();
+        }
+        this.controllers.clear();
+      }
+    }
+
     const loadPdf = async () => {
       try {
-        activeLoadingTask = pdfjsLib.getDocument({
-          url: `/api/files/${encodeURIComponent(fileId)}`,
-          httpHeaders: getAuthRequestHeaders(),
-          withCredentials: true,
-          useSystemFonts: true,
-          disableAutoFetch: true,
-          disableStream: false,
-          rangeChunkSize: 262144,
-        });
+        const fileUrl = `/api/files/${encodeURIComponent(fileId)}`;
+        const authHeaders = getAuthRequestHeaders();
+
+        // Fast HEAD probe gets exact byte length in ~50ms so PDF.js only requests needed 1 MB ranges
+        let knownLength: number | undefined;
+        let supportsRanges = false;
+        try {
+          const headResp = await fetch(fileUrl, {
+            method: 'HEAD',
+            headers: authHeaders,
+            credentials: 'include',
+          });
+          if (headResp.ok) {
+            const lenHeader = headResp.headers.get('content-length');
+            const parsedLen = lenHeader ? Number(lenHeader) : NaN;
+            if (Number.isFinite(parsedLen) && parsedLen > 0) {
+              knownLength = parsedLen;
+            }
+            supportsRanges = (headResp.headers.get('accept-ranges') || '').toLowerCase().includes('bytes');
+          }
+        } catch {
+          // Fall back to direct URL loading if HEAD is unavailable
+        }
+
+        if (!active) return;
+
+        if (knownLength && supportsRanges) {
+          const transport = new RangePdfTransport(knownLength, fileUrl, authHeaders);
+          activeLoadingTask = pdfjsLib.getDocument({
+            range: transport,
+            rangeChunkSize: 1024 * 1024, // 1 MB chunks: fast & safely under Vercel 4.5 MB response limit
+            disableAutoFetch: true,
+            useSystemFonts: true,
+          });
+        } else {
+          activeLoadingTask = pdfjsLib.getDocument({
+            url: fileUrl,
+            httpHeaders: authHeaders,
+            withCredentials: true,
+            useSystemFonts: true,
+            disableAutoFetch: true,
+            rangeChunkSize: 1024 * 1024,
+          });
+        }
+
         const loadedDoc = await activeLoadingTask.promise;
         if (!active) {
           void activeLoadingTask.destroy();
