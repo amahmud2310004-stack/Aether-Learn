@@ -25,6 +25,7 @@ import jwt
 from dotenv import load_dotenv
 from flask import Flask, Response, jsonify, request, send_file
 from flask_sqlalchemy import SQLAlchemy
+from sqlalchemy import inspect as sa_inspect, text as sa_text
 from google import genai
 from google.genai import types as genai_types
 from google.auth.transport.requests import Request as GoogleAuthRequest
@@ -158,8 +159,12 @@ class Subject(db.Model):
     id = db.Column(db.Integer, primary_key=True)
     title = db.Column(db.String(120), nullable=False)
     icon_theme = db.Column(db.String(40), nullable=False, default="physics")
-    color_accent = db.Column(db.String(20), nullable=False, default="#00F5D4")
+    video_theme = db.Column(db.String(40), nullable=False, default="physics")
+    color_accent = db.Column(db.String(20), nullable=False, default="#006673")
     description = db.Column(db.Text, nullable=False, default="")
+    syllabus_text = db.Column(db.Text, nullable=False, default="")
+    teaching_days_json = db.Column(db.JSON, nullable=False, default=list)
+    teaching_time = db.Column(db.String(80), nullable=False, default="")
 
 
 class Chapter(db.Model):
@@ -332,6 +337,27 @@ def _drive_is_configured() -> bool:
 
 _DRIVE_CREDS_CACHE: dict[str, Any] = {"creds": None, "expires_at": 0.0}
 _DRIVE_META_CACHE: dict[str, tuple[float, str, str, int | None]] = {}
+_FILE_ACCESS_CACHE: dict[tuple[int, str], float] = {}
+_DRIVE_HTTP_SESSION: Any = None
+
+
+def _get_drive_http_session():
+    """Reusable keep-alive HTTP session for Google Drive range streaming (avoids per-chunk TLS handshakes)."""
+    global _DRIVE_HTTP_SESSION
+    if _DRIVE_HTTP_SESSION is not None:
+        return _DRIVE_HTTP_SESSION
+    try:
+        import requests
+        from requests.adapters import HTTPAdapter
+
+        sess = requests.Session()
+        adapter = HTTPAdapter(pool_connections=16, pool_maxsize=16)
+        sess.mount("https://", adapter)
+        sess.mount("http://", adapter)
+        _DRIVE_HTTP_SESSION = sess
+        return sess
+    except Exception:
+        return None
 
 
 def _get_drive_credentials() -> Credentials:
@@ -519,22 +545,56 @@ def get_drive_file_meta(file_id: str) -> tuple[str, str, int | None]:
 def fetch_drive_file_range(
     file_id: str,
     range_header: str | None,
+    require_filename: bool = False,
 ) -> tuple[bytes, str, str, int, str | None, int | None]:
-    """Fetch a byte-ranged slice from Google Drive using cached OAuth token & metadata."""
-    fname, mime, total_size = get_drive_file_meta(file_id)
-    creds = _get_drive_credentials()
+    """Fetch a byte-ranged slice from Google Drive in ONE HTTP call using keep-alive pooling."""
+    now = time.time()
+    cached = _DRIVE_META_CACHE.get(file_id)
+    fname: str | None = None
+    mime: str | None = None
+    total_size: int | None = None
+    if cached and now < cached[0]:
+        fname, mime, total_size = cached[1], cached[2], cached[3]
+    elif require_filename:
+        fname, mime, total_size = get_drive_file_meta(file_id)
 
+    creds = _get_drive_credentials()
     dl_headers = {"Authorization": f"Bearer {creds.token}"}
     if range_header:
         dl_headers["Range"] = range_header
 
     media_url = f"https://www.googleapis.com/drive/v3/files/{urllib.parse.quote(file_id)}?alt=media"
-    media_req = urllib.request.Request(media_url, headers=dl_headers)
-    with urllib.request.urlopen(media_req, timeout=55) as dresp:
-        status = getattr(dresp, "status", 200)
-        content_range = dresp.headers.get("Content-Range")
-        data = dresp.read()
-        return data, fname, mime, status, content_range, total_size
+    sess = _get_drive_http_session()
+    if sess is not None:
+        resp = sess.get(media_url, headers=dl_headers, timeout=55)
+        if resp.status_code == 401:
+            # Refresh token once if expired early
+            _DRIVE_CREDS_CACHE["expires_at"] = 0.0
+            creds = _get_drive_credentials()
+            dl_headers["Authorization"] = f"Bearer {creds.token}"
+            resp = sess.get(media_url, headers=dl_headers, timeout=55)
+        resp.raise_for_status()
+        status = resp.status_code
+        content_range = resp.headers.get("Content-Range")
+        resp_mime = resp.headers.get("Content-Type")
+        data = resp.content
+    else:
+        media_req = urllib.request.Request(media_url, headers=dl_headers)
+        with urllib.request.urlopen(media_req, timeout=55) as dresp:
+            status = getattr(dresp, "status", 200)
+            content_range = dresp.headers.get("Content-Range")
+            resp_mime = dresp.headers.get("Content-Type")
+            data = dresp.read()
+
+    if content_range and total_size is None:
+        m_total = re.search(r"/(\d+)$", content_range)
+        if m_total:
+            total_size = int(m_total.group(1))
+    resolved_mime = (mime or (resp_mime.split(";")[0].strip() if resp_mime else "") or "application/pdf")
+    resolved_name = fname or f"{file_id}.pdf"
+    if not (cached and now < cached[0]):
+        _DRIVE_META_CACHE[file_id] = (now + 600.0, resolved_name, resolved_mime, total_size)
+    return data, resolved_name, resolved_mime, status, content_range, total_size
 
 
 def _parse_byte_range(range_header: str | None, total_size: int) -> tuple[int, int] | None:
@@ -656,6 +716,26 @@ def _bootstrap_seed():
     if _bootstrapped:
         return
     db.create_all()
+    # Idempotent column migration for existing PostgreSQL / SQLite deployments
+    try:
+        existing_cols = {c["name"] for c in sa_inspect(db.engine).get_columns("subjects")}
+        dialect = db.engine.dialect.name
+        json_type = "JSONB" if dialect == "postgresql" else "TEXT"
+        migrations = [
+            ("video_theme", "VARCHAR(40) NOT NULL DEFAULT 'physics'"),
+            ("syllabus_text", "TEXT NOT NULL DEFAULT ''"),
+            ("teaching_days_json", f"{json_type} NOT NULL DEFAULT '[]'"),
+            ("teaching_time", "VARCHAR(80) NOT NULL DEFAULT ''"),
+        ]
+        altered = False
+        for col_name, col_def in migrations:
+            if col_name not in existing_cols:
+                db.session.execute(sa_text(f"ALTER TABLE subjects ADD COLUMN {col_name} {col_def}"))
+                altered = True
+        if altered:
+            db.session.commit()
+    except Exception:
+        db.session.rollback()
     admin_user = os.getenv("ADMIN_USERNAME", "").strip().lower()
     admin_pass = os.getenv("ADMIN_PASSWORD", "").strip()
     if admin_user and admin_pass:
@@ -893,6 +973,75 @@ def reset_student_password(_tutor: User, _payload: dict[str, Any], student_id: i
     return jsonify({"ok": True, "message": f"Password updated for {stu.full_name}."})
 
 
+_WEEKDAY_ORDER = ["Sat", "Sun", "Mon", "Tue", "Wed", "Thu", "Fri"]
+_WEEKDAY_MAP = {
+    "sat": "Sat",
+    "saturday": "Sat",
+    "sun": "Sun",
+    "sunday": "Sun",
+    "mon": "Mon",
+    "monday": "Mon",
+    "tue": "Tue",
+    "tues": "Tue",
+    "tuesday": "Tue",
+    "wed": "Wed",
+    "wednesday": "Wed",
+    "thu": "Thu",
+    "thur": "Thu",
+    "thurs": "Thu",
+    "thursday": "Thu",
+    "fri": "Fri",
+    "friday": "Fri",
+}
+
+
+def _normalize_video_theme(raw_video: Any, raw_icon: Any = None) -> str:
+    for cand in (raw_video, raw_icon):
+        val = str(cand or "").strip().lower()
+        if val in ("physics", "math", "biology", "bangla"):
+            return val
+        if val in ("literature", "bangladesh", "heritage"):
+            return "bangla"
+        if val == "chemistry":
+            return "biology"
+        if val == "cs":
+            return "math"
+    return "physics"
+
+
+def _normalize_teaching_days(raw_days: Any) -> list[str]:
+    if not isinstance(raw_days, list):
+        return []
+    found: set[str] = set()
+    for item in raw_days:
+        key = _WEEKDAY_MAP.get(str(item or "").strip().lower())
+        if key:
+            found.add(key)
+    return [d for d in _WEEKDAY_ORDER if d in found]
+
+
+def _serialize_subject(s: Subject, chapter_count: int) -> dict[str, Any]:
+    vtheme = _normalize_video_theme(getattr(s, "video_theme", None), s.icon_theme)
+    raw_days = getattr(s, "teaching_days_json", None)
+    if isinstance(raw_days, str):
+        try:
+            raw_days = json.loads(raw_days)
+        except Exception:
+            raw_days = []
+    return {
+        "id": s.id,
+        "title": s.title,
+        "icon_theme": s.icon_theme,
+        "video_theme": vtheme,
+        "color_accent": s.color_accent,
+        "description": s.description,
+        "syllabus_text": getattr(s, "syllabus_text", "") or "",
+        "teaching_days": _normalize_teaching_days(raw_days or []),
+        "teaching_time": getattr(s, "teaching_time", "") or "",
+        "chapter_count": chapter_count,
+    }
+
+
 @app.route("/api/subjects", methods=["GET"])
 @require_auth
 def list_subjects(user: User, _payload: dict[str, Any]):
@@ -900,14 +1049,7 @@ def list_subjects(user: User, _payload: dict[str, Any]):
     return jsonify(
         {
             "subjects": [
-                {
-                    "id": s.id,
-                    "title": s.title,
-                    "icon_theme": s.icon_theme,
-                    "color_accent": s.color_accent,
-                    "description": s.description,
-                    "chapter_count": Chapter.query.filter_by(subject_id=s.id).count(),
-                }
+                _serialize_subject(s, Chapter.query.filter_by(subject_id=s.id).count())
                 for s in subjects
             ]
         }
@@ -921,33 +1063,67 @@ def create_subject(_tutor: User, _payload: dict[str, Any]):
     title = str(data.get("title", "")).strip()
     if len(title) < 2:
         return jsonify({"error": "Subject title must be at least 2 characters."}), 400
-    icon_theme = str(data.get("icon_theme", "physics")).strip()
-    if icon_theme not in ("physics", "math", "biology", "cs", "chemistry", "literature"):
-        icon_theme = "physics"
-    color_accent = str(data.get("color_accent", "#00F5D4")).strip()
+    video_theme = _normalize_video_theme(data.get("video_theme"), data.get("icon_theme"))
+    icon_theme = str(data.get("icon_theme", video_theme)).strip()
+    if icon_theme not in ("physics", "math", "biology", "bangla", "cs", "chemistry", "literature"):
+        icon_theme = video_theme
+    color_accent = str(data.get("color_accent", "#006673")).strip()
     if not re.match(r"^#[0-9a-fA-F]{6}$", color_accent):
-        color_accent = "#00F5D4"
+        color_accent = "#006673"
     description = str(data.get("description", "")).strip()
+    syllabus_text = str(data.get("syllabus_text", "")).strip()[:6000]
+    teaching_days = _normalize_teaching_days(data.get("teaching_days", []))
+    teaching_time = str(data.get("teaching_time", "")).strip()[:80]
     subj = Subject(
         title=title[:120],
         icon_theme=icon_theme,
+        video_theme=video_theme,
         color_accent=color_accent,
-        description=description[:500],
+        description=description[:500] or "Custom tutoring subject curriculum.",
+        syllabus_text=syllabus_text,
+        teaching_days_json=teaching_days,
+        teaching_time=teaching_time,
     )
     db.session.add(subj)
     db.session.commit()
-    return jsonify(
-        {
-            "subject": {
-                "id": subj.id,
-                "title": subj.title,
-                "icon_theme": subj.icon_theme,
-                "color_accent": subj.color_accent,
-                "description": subj.description,
-                "chapter_count": 0,
-            }
-        }
-    ), 201
+    return jsonify({"subject": _serialize_subject(subj, 0)}), 201
+
+
+@app.route("/api/tutor/subjects/<int:subject_id>", methods=["PATCH"])
+@require_tutor
+def update_subject(_tutor: User, _payload: dict[str, Any], subject_id: int):
+    subj = db.session.get(Subject, subject_id)
+    if not subj:
+        return jsonify({"error": "Subject not found."}), 404
+    data = request.get_json(silent=True) or {}
+    if "title" in data:
+        title = str(data.get("title", "")).strip()
+        if len(title) < 2:
+            return jsonify({"error": "Subject title must be at least 2 characters."}), 400
+        subj.title = title[:120]
+    if "description" in data:
+        subj.description = str(data.get("description", "")).strip()[:500]
+    if "video_theme" in data:
+        vtheme = _normalize_video_theme(data.get("video_theme"), subj.icon_theme)
+        subj.video_theme = vtheme
+        subj.icon_theme = vtheme
+    elif "icon_theme" in data:
+        vtheme = _normalize_video_theme(data.get("icon_theme"))
+        subj.video_theme = vtheme
+        subj.icon_theme = vtheme
+    if "color_accent" in data:
+        accent = str(data.get("color_accent", "")).strip()
+        if re.match(r"^#[0-9a-fA-F]{6}$", accent):
+            subj.color_accent = accent
+    if "syllabus_text" in data:
+        subj.syllabus_text = str(data.get("syllabus_text", "")).strip()[:6000]
+    if "teaching_days" in data:
+        subj.teaching_days_json = _normalize_teaching_days(data.get("teaching_days", []))
+    if "teaching_time" in data:
+        subj.teaching_time = str(data.get("teaching_time", "")).strip()[:80]
+    db.session.commit()
+    ch_count = Chapter.query.filter_by(subject_id=subj.id).count()
+    return jsonify({"subject": _serialize_subject(subj, ch_count)})
 
 
 @app.route("/api/tutor/subjects/<int:subject_id>", methods=["DELETE"])
@@ -1411,20 +1587,44 @@ def proxy_drive_file(user: User, _payload: dict[str, Any], file_id: str):
     if not re.match(r"^[a-zA-Z0-9_-]{4,128}$", file_id):
         return jsonify({"error": "Invalid file_id"}), 400
     if user.role == "student":
-        enrolled_ids = {s.id for s in user.enrolled_subjects}
-        chapters = Chapter.query.filter(Chapter.subject_id.in_(enrolled_ids)).all() if enrolled_ids else []
-        in_chapter = any(
-            (c.notes_source_file_json or {}).get("file_id") == file_id
-            or any(f.get("file_id") == file_id for f in (c.drive_files_json or []))
-            for c in chapters
-        )
-        in_sub = Submission.query.filter_by(student_id=user.id, drive_file_id=file_id).first() is not None
-        if not in_chapter and not in_sub:
-            return jsonify({"error": "You do not have access to this file."}), 403
+        now = time.time()
+        cache_key = (user.id, file_id)
+        if now >= _FILE_ACCESS_CACHE.get(cache_key, 0.0):
+            enrolled_rows = (
+                db.session.query(enrollments.c.subject_id)
+                .filter(enrollments.c.student_id == user.id)
+                .all()
+            )
+            enrolled_ids = [row[0] for row in enrolled_rows]
+            in_chapter = False
+            if enrolled_ids:
+                # Lightweight column-only query: avoids loading huge interactive HTML/notes blobs on every PDF range chunk
+                chapter_files = (
+                    db.session.query(Chapter.notes_source_file_json, Chapter.drive_files_json)
+                    .filter(Chapter.subject_id.in_(enrolled_ids))
+                    .all()
+                )
+                in_chapter = any(
+                    (notes_file or {}).get("file_id") == file_id
+                    or any(f.get("file_id") == file_id for f in (drive_files or []))
+                    for notes_file, drive_files in chapter_files
+                )
+            in_sub = False
+            if not in_chapter:
+                in_sub = (
+                    db.session.query(Submission.id)
+                    .filter_by(student_id=user.id, drive_file_id=file_id)
+                    .first()
+                    is not None
+                )
+            if not in_chapter and not in_sub:
+                return jsonify({"error": "You do not have access to this file."}), 403
+            _FILE_ACCESS_CACHE[cache_key] = now + 300.0
 
     allow_download = user.role == "tutor" and request.args.get("download") == "1"
     disposition = "attachment" if allow_download else "inline"
     range_header = request.headers.get("Range")
+    cache_header = "private, max-age=300" if not allow_download else "no-store, private"
 
     # Local fallback file check
     local_bin = os.path.join(LOCAL_TMP_DIR, f"{file_id}.bin")
@@ -1456,7 +1656,7 @@ def proxy_drive_file(user: User, _payload: dict[str, Any], file_id: str):
             resp = send_file(local_bin, mimetype=mime, as_attachment=allow_download, download_name=fname)
         resp.headers["Content-Disposition"] = f'{disposition}; filename="{fname}"'
         resp.headers["Accept-Ranges"] = "bytes"
-        resp.headers["Cache-Control"] = "no-store, no-cache, must-revalidate, private"
+        resp.headers["Cache-Control"] = cache_header
         resp.headers["X-Content-Type-Options"] = "nosniff"
         resp.headers["X-Robots-Tag"] = "noindex, nofollow"
         return resp
@@ -1472,12 +1672,16 @@ def proxy_drive_file(user: User, _payload: dict[str, Any], file_id: str):
             resp.headers["Content-Length"] = str(total_size)
         resp.headers["Content-Disposition"] = f'{disposition}; filename="{clean_name}"'
         resp.headers["Accept-Ranges"] = "bytes"
-        resp.headers["Cache-Control"] = "no-store, no-cache, must-revalidate, private"
+        resp.headers["Cache-Control"] = cache_header
         resp.headers["X-Content-Type-Options"] = "nosniff"
         resp.headers["X-Robots-Tag"] = "noindex, nofollow"
         return resp
 
-    data, fname, mime, status, content_range, _total = fetch_drive_file_range(file_id, range_header)
+    data, fname, mime, status, content_range, _total = fetch_drive_file_range(
+        file_id,
+        range_header,
+        require_filename=allow_download,
+    )
     clean_name = fname.replace('"', "")
     resp = Response(data, status=206 if status == 206 else 200, mimetype=mime)
     if status == 206 and content_range:
@@ -1485,7 +1689,7 @@ def proxy_drive_file(user: User, _payload: dict[str, Any], file_id: str):
     resp.headers["Content-Length"] = str(len(data))
     resp.headers["Content-Disposition"] = f'{disposition}; filename="{clean_name}"'
     resp.headers["Accept-Ranges"] = "bytes"
-    resp.headers["Cache-Control"] = "no-store, no-cache, must-revalidate, private"
+    resp.headers["Cache-Control"] = cache_header
     resp.headers["X-Content-Type-Options"] = "nosniff"
     resp.headers["X-Robots-Tag"] = "noindex, nofollow"
     return resp

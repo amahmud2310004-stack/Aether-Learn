@@ -15,12 +15,19 @@ export interface UserPublic {
   enrolled_subject_ids: number[];
 }
 
+export type SubjectVideoKey = 'physics' | 'math' | 'biology' | 'bangla';
+export type WeekdayKey = 'Sat' | 'Sun' | 'Mon' | 'Tue' | 'Wed' | 'Thu' | 'Fri';
+
 export interface Subject {
   id: number;
   title: string;
-  icon_theme: 'physics' | 'math' | 'biology' | 'cs' | 'chemistry' | 'literature';
+  icon_theme: 'physics' | 'math' | 'biology' | 'bangla' | 'cs' | 'chemistry' | 'literature';
+  video_theme?: SubjectVideoKey;
   color_accent: string;
   description: string;
+  syllabus_text?: string;
+  teaching_days?: WeekdayKey[];
+  teaching_time?: string;
   chapter_count?: number;
 }
 

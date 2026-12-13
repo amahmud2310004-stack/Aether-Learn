@@ -1,17 +1,20 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import {
   BookOpen,
+  CalendarDays,
   CheckCircle2,
   Code2,
   Download,
   FileText,
   FileUp,
+  Film,
   FlaskConical,
   Maximize2,
   Minimize2,
   Plus,
   RefreshCw,
   Save,
+  Settings2,
   Sparkles,
   Trash2,
   Upload,
@@ -23,11 +26,17 @@ import {
   uploadChapterFileChunked,
   type UploadProgressInfo,
 } from '../../lib/api';
-import type { Chapter, Subject } from '../../types/domain';
+import type { Chapter, Subject, SubjectVideoKey, WeekdayKey } from '../../types/domain';
 import { injectHtmlBridge } from '../../utils/htmlBridge';
 import { NoteBlogArticle } from '../../utils/markdown';
 import { formatFileSize, isPdfDocument } from '../../utils/pdfHelpers';
+import {
+  formatTeachingDaysList,
+  normalizeTeachingDays,
+  resolveSubjectVideo,
+} from '../../utils/subjectVideos';
 import { ProtectedPdfReader } from '../ProtectedPdfReader';
+import { SubjectVideoPicker, TeachingDaysPicker } from './SubjectVideoPicker';
 
 interface ChapterLabPanelProps {
   subjects: Subject[];
@@ -44,15 +53,6 @@ const ACCENT_PRESETS = [
   { label: 'Violet', hex: '#7C3AED' },
 ];
 
-const THEME_OPTIONS: Array<{ value: Subject['icon_theme']; label: string }> = [
-  { value: 'physics', label: 'Orbital Rings (Science / Physics)' },
-  { value: 'math', label: 'Polyhedron Prism (Math / Logic)' },
-  { value: 'biology', label: 'Helix Lattice (Biology / Life)' },
-  { value: 'cs', label: 'Wireframe Cube (CS / Systems)' },
-  { value: 'chemistry', label: 'Crystal Core (Chemistry)' },
-  { value: 'literature', label: 'Sphere Beacon (English / Humanities)' },
-];
-
 export function ChapterLabPanel({
   subjects,
   driveConfigured,
@@ -64,13 +64,27 @@ export function ChapterLabPanel({
   const [chapters, setChapters] = useState<Chapter[]>([]);
   const [selectedChapterId, setSelectedChapterId] = useState<number | null>(null);
 
-  // Subject Creator state
+  // Subject Creator state (Tutor-only)
   const [showNewSubject, setShowNewSubject] = useState(subjects.length === 0);
   const [newSubjTitle, setNewSubjTitle] = useState('');
   const [newSubjDesc, setNewSubjDesc] = useState('');
-  const [newSubjTheme, setNewSubjTheme] = useState<Subject['icon_theme']>('physics');
+  const [newSubjVideo, setNewSubjVideo] = useState<SubjectVideoKey>('physics');
   const [newSubjColor, setNewSubjColor] = useState('#006673');
+  const [newSubjDays, setNewSubjDays] = useState<WeekdayKey[]>(['Sun', 'Tue', 'Thu']);
+  const [newSubjTime, setNewSubjTime] = useState('');
+  const [newSubjSyllabus, setNewSubjSyllabus] = useState('');
   const [creatingSubject, setCreatingSubject] = useState(false);
+
+  // Edit Existing Subject (Video, Syllabus & Teaching Days — Tutor-only)
+  const [showSubjectSettings, setShowSubjectSettings] = useState(false);
+  const [editSubjTitle, setEditSubjTitle] = useState('');
+  const [editSubjDesc, setEditSubjDesc] = useState('');
+  const [editSubjVideo, setEditSubjVideo] = useState<SubjectVideoKey>('physics');
+  const [editSubjColor, setEditSubjColor] = useState('#006673');
+  const [editSubjDays, setEditSubjDays] = useState<WeekdayKey[]>([]);
+  const [editSubjTime, setEditSubjTime] = useState('');
+  const [editSubjSyllabus, setEditSubjSyllabus] = useState('');
+  const [savingSubjectSettings, setSavingSubjectSettings] = useState(false);
 
   // Chapter Notes state
   const [titleDraft, setTitleDraft] = useState('');
@@ -157,6 +171,17 @@ export function ChapterLabPanel({
   const activeSubject = subjects.find((s) => s.id === selectedSubjectId) ?? null;
   const activeChapter = chapters.find((c) => c.id === selectedChapterId) ?? null;
 
+  useEffect(() => {
+    if (!activeSubject) return;
+    setEditSubjTitle(activeSubject.title);
+    setEditSubjDesc(activeSubject.description || '');
+    setEditSubjVideo(resolveSubjectVideo(activeSubject.video_theme, activeSubject.icon_theme).key);
+    setEditSubjColor(activeSubject.color_accent || '#006673');
+    setEditSubjDays(normalizeTeachingDays(activeSubject.teaching_days ?? []));
+    setEditSubjTime(activeSubject.teaching_time || '');
+    setEditSubjSyllabus(activeSubject.syllabus_text || '');
+  }, [activeSubject]);
+
   const bridgedLabPreview = useMemo(
     () => (labHtmlDraft ? injectHtmlBridge(labHtmlDraft, { mode: 'lab' }) : ''),
     [labHtmlDraft],
@@ -194,18 +219,24 @@ export function ChapterLabPanel({
         body: JSON.stringify({
           title: newSubjTitle.trim(),
           description: newSubjDesc.trim(),
-          icon_theme: newSubjTheme,
+          video_theme: newSubjVideo,
+          icon_theme: newSubjVideo,
           color_accent: newSubjColor,
+          teaching_days: newSubjDays,
+          teaching_time: newSubjTime.trim(),
+          syllabus_text: newSubjSyllabus.trim(),
         }),
       });
       setNewSubjTitle('');
       setNewSubjDesc('');
+      setNewSubjTime('');
+      setNewSubjSyllabus('');
       setShowNewSubject(false);
       await onSubjectsChanged();
       setSelectedSubjectId(res.subject.id);
       setStatusMsg({
         type: 'ok',
-        text: `Created subject "${res.subject.title}". Now add your first chapter below.`,
+        text: `Created subject "${res.subject.title}" with intro video, syllabus & teaching schedule.`,
       });
     } catch (err) {
       setStatusMsg({
@@ -214,6 +245,41 @@ export function ChapterLabPanel({
       });
     } finally {
       setCreatingSubject(false);
+    }
+  };
+
+  const handleSaveSubjectSettings = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!activeSubject || !editSubjTitle.trim()) return;
+    setSavingSubjectSettings(true);
+    setStatusMsg(null);
+    try {
+      await apiFetch<{ subject: Subject }>(`/api/tutor/subjects/${activeSubject.id}`, {
+        method: 'PATCH',
+        body: JSON.stringify({
+          title: editSubjTitle.trim(),
+          description: editSubjDesc.trim(),
+          video_theme: editSubjVideo,
+          icon_theme: editSubjVideo,
+          color_accent: editSubjColor,
+          teaching_days: editSubjDays,
+          teaching_time: editSubjTime.trim(),
+          syllabus_text: editSubjSyllabus.trim(),
+        }),
+      });
+      await onSubjectsChanged();
+      setShowSubjectSettings(false);
+      setStatusMsg({
+        type: 'ok',
+        text: `Updated "${editSubjTitle.trim()}" video, syllabus, and teaching schedule.`,
+      });
+    } catch (err) {
+      setStatusMsg({
+        type: 'err',
+        text: err instanceof Error ? err.message : 'Failed to update subject settings.',
+      });
+    } finally {
+      setSavingSubjectSettings(false);
     }
   };
 
@@ -592,6 +658,21 @@ export function ChapterLabPanel({
               </form>
               <button
                 type="button"
+                onClick={() => {
+                  setShowSubjectSettings((v) => !v);
+                  setShowNewSubject(false);
+                }}
+                className={`px-3 py-2 rounded-xl border text-xs font-semibold flex items-center gap-1.5 cursor-pointer whitespace-nowrap transition-colors ${
+                  showSubjectSettings
+                    ? 'bg-[#D2F7FF] border-[#006673] text-[#001F24]'
+                    : 'bg-white border-[#BDC9CB] text-[#171C1E] hover:border-[#006673] hover:text-[#006673]'
+                }`}
+              >
+                <Settings2 className="w-3.5 h-3.5" />
+                <span>Video, Syllabus &amp; Days</span>
+              </button>
+              <button
+                type="button"
                 onClick={() => handleDeleteSubject(activeSubject)}
                 title={`Delete subject ${activeSubject.title}`}
                 aria-label={`Delete subject ${activeSubject.title}`}
@@ -603,7 +684,164 @@ export function ChapterLabPanel({
           )}
         </div>
 
-        {/* Create Subject From Scratch Form */}
+        {/* Active Subject Summary Strip */}
+        {activeSubject && !showNewSubject && !showSubjectSettings && (
+          <div className="flex flex-wrap items-center justify-between gap-3 pt-3 border-t border-[#EAEFF0] text-xs text-[#3D494B]">
+            <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5">
+              <span className="inline-flex items-center gap-1.5 font-medium text-[#171C1E]">
+                <Film className="w-3.5 h-3.5 text-[#006673]" />
+                <span>
+                  Video: {resolveSubjectVideo(activeSubject.video_theme, activeSubject.icon_theme).label}
+                </span>
+              </span>
+              <span className="text-[#BDC9CB]" aria-hidden="true">·</span>
+              <span className="inline-flex items-center gap-1.5">
+                <CalendarDays className="w-3.5 h-3.5 text-[#006673]" />
+                <span>
+                  {formatTeachingDaysList(activeSubject.teaching_days)}
+                  {activeSubject.teaching_time ? ` (${activeSubject.teaching_time})` : ''}
+                </span>
+              </span>
+            </div>
+            <button
+              type="button"
+              onClick={() => setShowSubjectSettings(true)}
+              className="text-xs font-semibold text-[#006673] hover:underline cursor-pointer"
+            >
+              Edit video, syllabus &amp; class days
+            </button>
+          </div>
+        )}
+
+        {/* Tutor-Only Edit Subject Video, Syllabus & Teaching Days Drawer */}
+        {activeSubject && showSubjectSettings && (
+          <form
+            onSubmit={handleSaveSubjectSettings}
+            className="p-4 sm:p-5 rounded-xl bg-[#F0F4F5] border border-[#BDC9CB] space-y-4"
+          >
+            <div className="flex items-center justify-between gap-3">
+              <div>
+                <h2 className="font-display text-sm font-bold text-[#171C1E]">
+                  Edit Subject Video, Syllabus &amp; Class Schedule
+                </h2>
+                <p className="text-xs text-[#3D494B] mt-0.5">
+                  Only the tutor can set the intro video, syllabus outline, and teaching days shown on the student&apos;s subject page.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowSubjectSettings(false)}
+                className="px-3 py-1.5 rounded-lg border border-[#BDC9CB] bg-white text-xs font-semibold text-[#3D494B] hover:text-[#171C1E] cursor-pointer"
+              >
+                Cancel
+              </button>
+            </div>
+
+            <div className="grid grid-cols-1 md:grid-cols-12 gap-3.5">
+              <div className="md:col-span-5">
+                <label htmlFor="edit-subj-title" className="block text-xs font-medium text-[#3D494B] mb-1">
+                  Subject Title
+                </label>
+                <input
+                  id="edit-subj-title"
+                  type="text"
+                  required
+                  value={editSubjTitle}
+                  onChange={(e) => setEditSubjTitle(e.target.value)}
+                  className="w-full rounded-xl bg-white border border-[#BDC9CB] px-3 py-2 text-xs text-[#171C1E] focus:outline-none focus:border-[#006673]"
+                />
+              </div>
+              <div className="md:col-span-7">
+                <label htmlFor="edit-subj-desc" className="block text-xs font-medium text-[#3D494B] mb-1">
+                  Short Description
+                </label>
+                <input
+                  id="edit-subj-desc"
+                  type="text"
+                  value={editSubjDesc}
+                  onChange={(e) => setEditSubjDesc(e.target.value)}
+                  className="w-full rounded-xl bg-white border border-[#BDC9CB] px-3 py-2 text-xs text-[#171C1E] focus:outline-none focus:border-[#006673]"
+                />
+              </div>
+            </div>
+
+            <SubjectVideoPicker
+              value={editSubjVideo}
+              onChange={setEditSubjVideo}
+              idPrefix="edit-subject-video"
+            />
+
+            <div className="grid grid-cols-1 md:grid-cols-12 gap-4">
+              <div className="md:col-span-7 space-y-2">
+                <span className="block text-xs font-semibold text-[#171C1E]">
+                  Teaching Days (When you teach this subject)
+                </span>
+                <TeachingDaysPicker
+                  selectedDays={editSubjDays}
+                  onChange={setEditSubjDays}
+                />
+              </div>
+              <div className="md:col-span-5">
+                <label htmlFor="edit-subj-time" className="block text-xs font-semibold text-[#171C1E] mb-1.5">
+                  Class Time (Optional)
+                </label>
+                <input
+                  id="edit-subj-time"
+                  type="text"
+                  value={editSubjTime}
+                  onChange={(e) => setEditSubjTime(e.target.value)}
+                  placeholder="e.g. 5:00 PM – 6:30 PM"
+                  className="w-full rounded-xl bg-white border border-[#BDC9CB] px-3 py-2 text-xs text-[#171C1E] placeholder:text-[#6E797B] focus:outline-none focus:border-[#006673]"
+                />
+              </div>
+            </div>
+
+            <div>
+              <label htmlFor="edit-subj-syllabus" className="block text-xs font-semibold text-[#171C1E] mb-1">
+                Student Syllabus Outline (one topic per line)
+              </label>
+              <textarea
+                id="edit-subj-syllabus"
+                rows={4}
+                value={editSubjSyllabus}
+                onChange={(e) => setEditSubjSyllabus(e.target.value)}
+                placeholder={'Unit 1: Motion, Velocity & Acceleration\nUnit 2: Forces & Newton\'s Laws\nUnit 3: Work, Energy & Optics'}
+                className="w-full rounded-xl bg-white border border-[#BDC9CB] p-3 text-xs text-[#171C1E] placeholder:text-[#6E797B] leading-relaxed focus:outline-none focus:border-[#006673]"
+              />
+            </div>
+
+            <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
+              <div className="flex items-center gap-2">
+                <span className="text-xs font-medium text-[#3D494B]">Accent:</span>
+                {ACCENT_PRESETS.map((c) => (
+                  <button
+                    key={c.hex}
+                    type="button"
+                    onClick={() => setEditSubjColor(c.hex)}
+                    aria-label={`Select ${c.label} accent`}
+                    className={`w-6 h-6 rounded-full cursor-pointer transition-transform ${
+                      editSubjColor === c.hex
+                        ? 'ring-2 ring-[#171C1E] ring-offset-2 ring-offset-[#F0F4F5] scale-110'
+                        : 'opacity-75 hover:opacity-100'
+                    }`}
+                    style={{ backgroundColor: c.hex }}
+                  />
+                ))}
+              </div>
+
+              <button
+                type="submit"
+                disabled={savingSubjectSettings}
+                className="px-4 py-2 rounded-xl bg-[#006673] text-white font-semibold text-xs hover:bg-[#004f5a] flex items-center gap-1.5 cursor-pointer transition-colors"
+              >
+                <Save className="w-3.5 h-3.5" />
+                <span>{savingSubjectSettings ? 'Saving...' : 'Save Subject Settings'}</span>
+              </button>
+            </div>
+          </form>
+        )}
+
+        {/* Create Subject From Scratch Form (Tutor-only Video + Syllabus + Teaching Days) */}
         {showNewSubject && (
           <form
             onSubmit={handleCreateSubject}
@@ -614,12 +852,12 @@ export function ChapterLabPanel({
                 {subjects.length === 0 ? 'Create Your First Subject From Scratch' : 'Create New Subject'}
               </h2>
               <p className="text-xs text-[#3D494B] mt-0.5">
-                Each subject gets its own 3D totem on the student hub and holds chapters, PDF/DOCX blog notes, HTML labs, and auto-graded exams.
+                Choose the subject intro video, outline the student syllabus, and pick the days you teach. Only the tutor can configure these.
               </p>
             </div>
 
             <div className="grid grid-cols-1 md:grid-cols-12 gap-3.5">
-              <div className="md:col-span-4">
+              <div className="md:col-span-5">
                 <label htmlFor="subj-title" className="block text-xs font-medium text-[#3D494B] mb-1">
                   Subject Title
                 </label>
@@ -629,12 +867,12 @@ export function ChapterLabPanel({
                   required
                   value={newSubjTitle}
                   onChange={(e) => setNewSubjTitle(e.target.value)}
-                  placeholder="e.g. English Grammar, Software Engineering"
+                  placeholder="e.g. Physics, Higher Math, Biology, Bangla"
                   className="w-full rounded-xl bg-white border border-[#BDC9CB] px-3 py-2 text-xs text-[#171C1E] placeholder:text-[#6E797B] focus:outline-none focus:border-[#006673]"
                 />
               </div>
 
-              <div className="md:col-span-4">
+              <div className="md:col-span-7">
                 <label htmlFor="subj-desc" className="block text-xs font-medium text-[#3D494B] mb-1">
                   Short Description
                 </label>
@@ -643,28 +881,58 @@ export function ChapterLabPanel({
                   type="text"
                   value={newSubjDesc}
                   onChange={(e) => setNewSubjDesc(e.target.value)}
-                  placeholder="e.g. UML modeling, pronouns, or physics labs"
+                  placeholder="e.g. Weekly lessons, visual chapters, and practice exams"
                   className="w-full rounded-xl bg-white border border-[#BDC9CB] px-3 py-2 text-xs text-[#171C1E] placeholder:text-[#6E797B] focus:outline-none focus:border-[#006673]"
                 />
               </div>
+            </div>
 
-              <div className="md:col-span-4">
-                <label htmlFor="subj-theme" className="block text-xs font-medium text-[#3D494B] mb-1">
-                  3D Totem Shape
-                </label>
-                <select
-                  id="subj-theme"
-                  value={newSubjTheme}
-                  onChange={(e) => setNewSubjTheme(e.target.value as Subject['icon_theme'])}
-                  className="w-full rounded-xl bg-white border border-[#BDC9CB] px-3 py-2 text-xs text-[#171C1E] focus:outline-none focus:border-[#006673]"
-                >
-                  {THEME_OPTIONS.map((opt) => (
-                    <option key={opt.value} value={opt.value}>
-                      {opt.label}
-                    </option>
-                  ))}
-                </select>
+            {/* Replace 3D Model Picker with the 4 Official Subject Videos */}
+            <SubjectVideoPicker
+              value={newSubjVideo}
+              onChange={setNewSubjVideo}
+              idPrefix="new-subject-video"
+            />
+
+            {/* Teaching Days & Class Time */}
+            <div className="grid grid-cols-1 md:grid-cols-12 gap-4">
+              <div className="md:col-span-7 space-y-2">
+                <span className="block text-xs font-semibold text-[#171C1E]">
+                  Teaching Days (Which days the tutor teaches)
+                </span>
+                <TeachingDaysPicker
+                  selectedDays={newSubjDays}
+                  onChange={setNewSubjDays}
+                />
               </div>
+              <div className="md:col-span-5">
+                <label htmlFor="subj-time" className="block text-xs font-semibold text-[#171C1E] mb-1.5">
+                  Class Time (Optional)
+                </label>
+                <input
+                  id="subj-time"
+                  type="text"
+                  value={newSubjTime}
+                  onChange={(e) => setNewSubjTime(e.target.value)}
+                  placeholder="e.g. 5:00 PM – 6:30 PM"
+                  className="w-full rounded-xl bg-white border border-[#BDC9CB] px-3 py-2 text-xs text-[#171C1E] placeholder:text-[#6E797B] focus:outline-none focus:border-[#006673]"
+                />
+              </div>
+            </div>
+
+            {/* Syllabus Outline */}
+            <div>
+              <label htmlFor="subj-syllabus" className="block text-xs font-semibold text-[#171C1E] mb-1">
+                Student Syllabus (one topic per line)
+              </label>
+              <textarea
+                id="subj-syllabus"
+                rows={3}
+                value={newSubjSyllabus}
+                onChange={(e) => setNewSubjSyllabus(e.target.value)}
+                placeholder={'Unit 1: Motion & Vectors\nUnit 2: Work, Power & Energy\nUnit 3: Optics & Waves'}
+                className="w-full rounded-xl bg-white border border-[#BDC9CB] p-3 text-xs text-[#171C1E] placeholder:text-[#6E797B] leading-relaxed focus:outline-none focus:border-[#006673]"
+              />
             </div>
 
             <div className="flex flex-wrap items-center justify-between gap-3 pt-1">

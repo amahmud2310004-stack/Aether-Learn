@@ -48,6 +48,11 @@ import {
   UPLOAD_CHUNK_BYTES,
   parseByteRange,
 } from './src/utils/pdfHelpers.ts';
+import {
+  normalizeTeachingDays,
+  normalizeVideoTheme,
+  resolveSubjectVideo,
+} from './src/utils/subjectVideos.ts';
 import { parseUploadedNoteToMarkdown } from './server/docParser.ts';
 import type { ExamDifficulty, ExamQuestion, ExamTranscriptEntry, Subject } from './src/types/domain.ts';
 
@@ -503,6 +508,10 @@ app.get('/api/subjects', requireAuth, (req: AuthedRequest, res) => {
 
   const enriched = subjects.map((s) => ({
     ...s,
+    video_theme: resolveSubjectVideo(s.video_theme, s.icon_theme).key,
+    syllabus_text: s.syllabus_text ?? '',
+    teaching_days: normalizeTeachingDays(s.teaching_days ?? []),
+    teaching_time: s.teaching_time ?? '',
     chapter_count: db.chapters.filter((c) => c.subject_id === s.id).length,
   }));
 
@@ -534,6 +543,7 @@ const VALID_ICON_THEMES = new Set<Subject['icon_theme']>([
   'physics',
   'math',
   'biology',
+  'bangla',
   'cs',
   'chemistry',
   'literature',
@@ -542,28 +552,98 @@ const VALID_ICON_THEMES = new Set<Subject['icon_theme']>([
 app.post('/api/tutor/subjects', requireAuth, requireTutor, (req, res) => {
   const title = String(req.body?.title || '').trim();
   const description = String(req.body?.description || '').trim();
-  const rawTheme = String(req.body?.icon_theme || 'physics').trim() as Subject['icon_theme'];
-  const rawColor = String(req.body?.color_accent || '#00F5D4').trim();
+  const rawVideo = req.body?.video_theme ?? req.body?.icon_theme ?? 'physics';
+  const videoTheme = normalizeVideoTheme(rawVideo, 'physics');
+  const rawTheme = String(req.body?.icon_theme || videoTheme).trim() as Subject['icon_theme'];
+  const rawColor = String(req.body?.color_accent || '#006673').trim();
+  const syllabusText = String(req.body?.syllabus_text || '').trim().slice(0, 6000);
+  const teachingDays = normalizeTeachingDays(req.body?.teaching_days ?? []);
+  const teachingTime = String(req.body?.teaching_time || '').trim().slice(0, 80);
 
   if (!title || title.length < 2 || title.length > 80) {
     res.status(400).json({ error: 'Subject title must be between 2 and 80 characters.' });
     return;
   }
-  const iconTheme = VALID_ICON_THEMES.has(rawTheme) ? rawTheme : 'physics';
-  const colorAccent = /^#[0-9a-fA-F]{6}$/.test(rawColor) ? rawColor : '#00F5D4';
+  const iconTheme = VALID_ICON_THEMES.has(rawTheme) ? rawTheme : videoTheme;
+  const colorAccent = /^#[0-9a-fA-F]{6}$/.test(rawColor) ? rawColor : '#006673';
 
   const db = getDb();
   const subject: Subject = {
     id: db.nextIds.subjects++,
     title,
     icon_theme: iconTheme,
+    video_theme: videoTheme,
     color_accent: colorAccent,
     description: description.slice(0, 220) || 'Custom tutoring subject curriculum.',
+    syllabus_text: syllabusText,
+    teaching_days: teachingDays,
+    teaching_time: teachingTime,
   };
   db.subjects.push(subject);
   saveDb();
 
   res.status(201).json({ subject: { ...subject, chapter_count: 0 } });
+});
+
+app.patch('/api/tutor/subjects/:subjectId', requireAuth, requireTutor, (req, res) => {
+  const subjectId = Number(req.params.subjectId);
+  const db = getDb();
+  const subject = db.subjects.find((s) => s.id === subjectId);
+  if (!subject) {
+    res.status(404).json({ error: 'Subject not found.' });
+    return;
+  }
+
+  if (req.body?.title !== undefined) {
+    const title = String(req.body.title).trim();
+    if (!title || title.length < 2 || title.length > 80) {
+      res.status(400).json({ error: 'Subject title must be between 2 and 80 characters.' });
+      return;
+    }
+    subject.title = title;
+  }
+  if (req.body?.description !== undefined) {
+    subject.description = String(req.body.description).trim().slice(0, 220);
+  }
+  if (req.body?.video_theme !== undefined) {
+    const nextVideo = normalizeVideoTheme(
+      req.body.video_theme,
+      resolveSubjectVideo(subject.video_theme, subject.icon_theme).key,
+    );
+    subject.video_theme = nextVideo;
+    subject.icon_theme = nextVideo;
+  } else if (req.body?.icon_theme !== undefined) {
+    const nextVideo = normalizeVideoTheme(req.body.icon_theme, 'physics');
+    subject.video_theme = nextVideo;
+    subject.icon_theme = nextVideo;
+  }
+  if (req.body?.color_accent !== undefined) {
+    const rawColor = String(req.body.color_accent).trim();
+    if (/^#[0-9a-fA-F]{6}$/.test(rawColor)) {
+      subject.color_accent = rawColor;
+    }
+  }
+  if (req.body?.syllabus_text !== undefined) {
+    subject.syllabus_text = String(req.body.syllabus_text).trim().slice(0, 6000);
+  }
+  if (req.body?.teaching_days !== undefined) {
+    subject.teaching_days = normalizeTeachingDays(req.body.teaching_days);
+  }
+  if (req.body?.teaching_time !== undefined) {
+    subject.teaching_time = String(req.body.teaching_time).trim().slice(0, 80);
+  }
+
+  saveDb();
+  res.json({
+    subject: {
+      ...subject,
+      video_theme: resolveSubjectVideo(subject.video_theme, subject.icon_theme).key,
+      syllabus_text: subject.syllabus_text ?? '',
+      teaching_days: normalizeTeachingDays(subject.teaching_days ?? []),
+      teaching_time: subject.teaching_time ?? '',
+      chapter_count: db.chapters.filter((c) => c.subject_id === subject.id).length,
+    },
+  });
 });
 
 app.delete('/api/tutor/subjects/:subjectId', requireAuth, requireTutor, (req, res) => {
@@ -1113,8 +1193,7 @@ app.get('/api/files/:fileId', requireAuth, async (req: AuthedRequest, res) => {
         `${disposition}; filename="${fileName.replace(/"/g, '')}"`,
       );
       res.setHeader('Accept-Ranges', 'bytes');
-      res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, private');
-      res.setHeader('Pragma', 'no-cache');
+      res.setHeader('Cache-Control', allowDownload ? 'no-store, private' : 'private, max-age=300');
       res.setHeader('X-Content-Type-Options', 'nosniff');
       res.setHeader('X-Robots-Tag', 'noindex, nofollow');
     };
@@ -1159,8 +1238,8 @@ app.get('/api/files/:fileId', requireAuth, async (req: AuthedRequest, res) => {
       return;
     }
 
-    // Google Drive range proxy fallback
-    const remote = await fetchDriveFileRange(fileId, req.headers.range);
+    // Google Drive range proxy fallback (single HTTP call for inline range streaming)
+    const remote = await fetchDriveFileRange(fileId, req.headers.range, allowDownload);
     if (!remote) {
       res.status(404).json({ error: 'File not found.' });
       return;

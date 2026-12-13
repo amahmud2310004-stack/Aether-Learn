@@ -2,18 +2,24 @@ import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   MAX_UPLOAD_BYTES,
+  PDF_INLINE_FETCH_MAX_BYTES,
+  PDF_RANGE_CHUNK_BYTES,
   UPLOAD_CHUNK_BYTES,
   clampPdfZoom,
   computePdfPageScale,
+  computeTailPrefetchRange,
   formatFileSize,
   isPdfDocument,
   parseByteRange,
+  parseContentRangeTotal,
 } from './pdfHelpers.ts';
 
 describe('pdfHelpers', () => {
-  it('enforces a 500 MB single-file upload limit and 3 MB proxy-safe chunks', () => {
+  it('enforces a 500 MB single-file upload limit and fast proxy-safe chunk sizes', () => {
     assert.equal(MAX_UPLOAD_BYTES, 500 * 1024 * 1024);
     assert.equal(UPLOAD_CHUNK_BYTES, 3 * 1024 * 1024);
+    assert.equal(PDF_RANGE_CHUNK_BYTES, 256 * 1024);
+    assert.equal(PDF_INLINE_FETCH_MAX_BYTES, 3.5 * 1024 * 1024);
   });
 
   it('identifies PDF documents by mime type or .pdf filename extension', () => {
@@ -47,6 +53,25 @@ describe('pdfHelpers', () => {
     assert.equal(parseByteRange('bytes=200-100', 4096), null);
     assert.equal(parseByteRange('invalid', 4096), null);
     assert.equal(parseByteRange(undefined, 4096), null);
+  });
+
+  it('parses total byte size from HTTP 206 Content-Range headers', () => {
+    assert.equal(parseContentRangeTotal('bytes 0-262143/18432000'), 18432000);
+    assert.equal(parseContentRangeTotal('bytes 100-199/200'), 200);
+    assert.equal(parseContentRangeTotal('bytes 0-100/*'), null);
+    assert.equal(parseContentRangeTotal(null), null);
+  });
+
+  it('computes chunk-aligned tail xref prefetch ranges for large PDFs', () => {
+    assert.equal(computeTailPrefetchRange(200_000, 262_144), null);
+    assert.deepEqual(computeTailPrefetchRange(1_000_000, 262_144), {
+      begin: 786_432,
+      end: 1_000_000,
+    });
+    assert.deepEqual(computeTailPrefetchRange(524_288, 262_144), {
+      begin: 262_144,
+      end: 524_288,
+    });
   });
 
   it('formats byte sizes cleanly for progress indicators', () => {

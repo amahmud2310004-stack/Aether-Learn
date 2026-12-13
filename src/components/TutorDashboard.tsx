@@ -20,7 +20,7 @@ import { formatHoursMinutes } from '../utils/analytics';
 import { AetherEmblem } from './AetherEmblem';
 import { AnimatedCounter } from './AnimatedCounter';
 import { TiltCard } from './TiltCard';
-import { TotemScene3D } from './TotemScene3D';
+import { SubjectVideoShowcase } from './SubjectVideoShowcase';
 import { AttendanceAnalyticsPanel } from './tutor/AttendanceAnalyticsPanel';
 import { ChapterLabPanel } from './tutor/ChapterLabPanel';
 import { HomeworkGradebookPanel } from './tutor/HomeworkGradebookPanel';
@@ -218,11 +218,12 @@ export function TutorDashboard({
                   </div>
 
                   <div className="lg:col-span-7">
-                    <TotemScene3D
+                    <SubjectVideoShowcase
                       subjects={subjects}
                       onSelectSubject={() => setActiveTab('chapters')}
-                      emptyMessage="Create your first subject in Chapter Lab to populate interactive 3D subject totems."
-                      className="w-full h-[300px] lg:h-full min-h-[320px]"
+                      actionLabel="Manage in Chapter Lab"
+                      emptyMessage="Create your first subject in Chapter Lab to assign its intro video, syllabus, and teaching days."
+                      className="w-full h-[300px] lg:h-full min-h-[340px]"
                     />
                   </div>
                 </div>

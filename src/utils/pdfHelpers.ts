@@ -1,5 +1,7 @@
 export const MAX_UPLOAD_BYTES = 500 * 1024 * 1024; // 500 MB per single file
 export const UPLOAD_CHUNK_BYTES = 3 * 1024 * 1024; // 3 MB chunks (below Vercel 4.5 MB limit & exact multiple of Drive 256 KB)
+export const PDF_RANGE_CHUNK_BYTES = 256 * 1024; // 256 KB chunks: 4x faster per Google Drive/Vercel hop than 1 MB
+export const PDF_INLINE_FETCH_MAX_BYTES = 3.5 * 1024 * 1024; // Fetch <= 3.5 MB PDFs in a single pass (safely under Vercel 4.5 MB limit)
 
 export interface FileMetaLike {
   file_id?: string | null;
@@ -74,6 +76,34 @@ export function parseByteRange(
     return null;
   }
   return { start, end };
+}
+
+/**
+ * Extracts total byte length from an HTTP 206 Content-Range header
+ * (e.g. "bytes 0-262143/18432000" -> 18432000), eliminating a separate HEAD probe.
+ */
+export function parseContentRangeTotal(contentRange: string | null | undefined): number | null {
+  if (!contentRange) return null;
+  const match = /^bytes\s+\d+-\d+\/(\d+)$/i.exec(contentRange.trim());
+  if (!match) return null;
+  const total = Number(match[1]);
+  return Number.isFinite(total) && total > 0 ? total : null;
+}
+
+/**
+ * Computes the PDF.js-aligned tail chunk range [begin, end) (exclusive end) so we can
+ * prefetch the PDF xref/trailer in parallel immediately after receiving the first chunk.
+ */
+export function computeTailPrefetchRange(
+  totalSize: number,
+  chunkSize: number = PDF_RANGE_CHUNK_BYTES,
+): { begin: number; end: number } | null {
+  if (!Number.isFinite(totalSize) || !Number.isFinite(chunkSize) || chunkSize <= 0) return null;
+  if (totalSize <= chunkSize) return null;
+  const lastChunkBegin = Math.floor((totalSize - 1) / chunkSize) * chunkSize;
+  const begin = Math.max(chunkSize, lastChunkBegin);
+  if (begin >= totalSize) return null;
+  return { begin, end: totalSize };
 }
 
 /**

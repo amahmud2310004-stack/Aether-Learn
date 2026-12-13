@@ -9,15 +9,16 @@ import {
   XAxis,
   YAxis,
 } from 'recharts';
-import { ArrowRight, Clock, Flame, LogOut, Trophy } from 'lucide-react';
+import { ArrowRight, CalendarDays, Clock, Flame, LogOut, Trophy } from 'lucide-react';
 import { apiFetch } from '../lib/api';
 import { useStudyTracker } from '../hooks/useStudyTracker';
 import type { StudentProgressStats, Subject, UserPublic } from '../types/domain';
 import { formatHoursMinutes } from '../utils/analytics';
+import { formatTeachingDaysList, resolveSubjectVideo } from '../utils/subjectVideos';
 import { AetherEmblem } from './AetherEmblem';
 import { AnimatedCounter } from './AnimatedCounter';
 import { TiltCard } from './TiltCard';
-import { TotemScene3D } from './TotemScene3D';
+import { SubjectVideoShowcase } from './SubjectVideoShowcase';
 import { ChapterWorkspace } from './student/ChapterWorkspace';
 
 interface StudentPortalProps {
@@ -170,7 +171,7 @@ export function StudentPortal({ user, sessionId, onLogout }: StudentPortalProps)
                       Welcome back, {user.full_name.split(' ')[0]}.
                     </h1>
                     <p className="text-sm text-[#3D494B] leading-relaxed">
-                      Pick any floating 3D totem or subject card below to dive into protected study notes, interactive labs, and auto-synced chapter exams.
+                      Pick any subject below to watch its intro video, check your syllabus &amp; tutor class days, and dive into protected study notes, labs, and chapter exams.
                     </p>
                   </div>
 
@@ -219,24 +220,25 @@ export function StudentPortal({ user, sessionId, onLogout }: StudentPortalProps)
                 </div>
               </div>
 
-              {/* 3D Interactive Subject Constellation */}
+              {/* Subject Video Showcase */}
               <div className="lg:col-span-7">
-                <TotemScene3D
+                <SubjectVideoShowcase
                   subjects={subjects}
                   onSelectSubject={(subj) => setSelectedSubject(subj)}
-                  className="w-full h-[300px] lg:h-full min-h-[320px]"
+                  actionLabel="Open Subject"
+                  className="w-full h-[300px] lg:h-full min-h-[340px]"
                 />
               </div>
             </div>
 
-            {/* Enrolled Subjects Tilt-Hover Grid */}
+            {/* Enrolled Subjects Video Card Grid */}
             <section className="space-y-4">
               <div className="flex items-center justify-between">
                 <h2 className="font-display text-xl font-bold text-[#171C1E]">
                   Your Enrolled Subjects ({subjects.length})
                 </h2>
                 <span className="text-xs font-medium text-[#3D494B]">
-                  Select a subject to open chapters
+                  Open a subject to view its video, syllabus &amp; class days
                 </span>
               </div>
 
@@ -250,52 +252,83 @@ export function StudentPortal({ user, sessionId, onLogout }: StudentPortalProps)
                     const mastery = progress?.subject_mastery.find(
                       (m) => m.subject_id === subj.id,
                     );
+                    const videoPreset = resolveSubjectVideo(subj.video_theme, subj.icon_theme);
                     return (
                       <TiltCard key={subj.id} accentColor={subj.color_accent || '#006673'}>
                         <button
                           type="button"
                           onClick={() => setSelectedSubject(subj)}
-                          className="w-full h-full text-left p-6 flex flex-col justify-between gap-5 cursor-pointer"
+                          className="w-full h-full text-left flex flex-col justify-between cursor-pointer overflow-hidden rounded-[inherit]"
                         >
-                          <div className="space-y-2.5">
-                            <div className="flex items-center justify-between">
-                              <span
-                                className="w-10 h-1.5 rounded-full"
-                                style={{ backgroundColor: subj.color_accent || '#006673' }}
-                              />
-                              <span className="px-2.5 py-0.5 rounded-full bg-[#F0F4F5] border border-[#BDC9CB] font-mono text-[11px] font-medium text-[#3D494B] tabular-nums">
+                          {/* Subject Intro Video Thumbnail (plays smoothly on hover) */}
+                          <div className="relative aspect-video w-full bg-[#0B161A] overflow-hidden">
+                            <video
+                              src={`${videoPreset.videoUrl}#t=0.8`}
+                              loop
+                              muted
+                              playsInline
+                              preload="metadata"
+                              onMouseEnter={(e) => {
+                                e.currentTarget.play().catch(() => {});
+                              }}
+                              onMouseLeave={(e) => {
+                                e.currentTarget.pause();
+                              }}
+                              className="w-full h-full object-cover"
+                            />
+                            <div
+                              className="absolute inset-0 bg-gradient-to-t from-black/65 via-transparent to-transparent pointer-events-none"
+                              aria-hidden="true"
+                            />
+                            <div className="absolute bottom-2.5 left-3 right-3 flex items-center justify-between text-[11px] font-medium text-white/95">
+                              <span>{videoPreset.shortLabel}</span>
+                              <span className="font-mono tabular-nums">
                                 {subj.chapter_count ?? 0}{' '}
                                 {(subj.chapter_count ?? 0) === 1 ? 'chapter' : 'chapters'}
                               </span>
                             </div>
-                            <h3 className="font-display text-lg font-bold text-[#171C1E]">
-                              {subj.title}
-                            </h3>
-                            <p className="text-xs text-[#3D494B] leading-relaxed">
-                              {subj.description}
-                            </p>
                           </div>
 
-                          <div className="space-y-2">
-                            <div className="flex items-center justify-between text-xs">
-                              <span className="text-[#3D494B] font-medium">
-                                {mastery && mastery.exams_completed > 0
-                                  ? `${mastery.avg_score_pct}% mastery`
-                                  : 'Ready to start'}
-                              </span>
-                              <span className="text-[#006673] font-semibold flex items-center gap-1">
-                                <span>Enter</span>
-                                <ArrowRight className="w-3.5 h-3.5" />
-                              </span>
+                          <div className="p-5 flex-1 flex flex-col justify-between gap-4">
+                            <div className="space-y-2">
+                              <h3 className="font-display text-lg font-bold text-[#171C1E]">
+                                {subj.title}
+                              </h3>
+                              <p className="text-xs text-[#3D494B] leading-relaxed line-clamp-2">
+                                {subj.description}
+                              </p>
+                              {subj.teaching_days && subj.teaching_days.length > 0 && (
+                                <p className="text-[11px] font-medium text-[#006673] flex items-center gap-1.5 pt-0.5">
+                                  <CalendarDays className="w-3.5 h-3.5 shrink-0" />
+                                  <span className="truncate">
+                                    {formatTeachingDaysList(subj.teaching_days)}
+                                    {subj.teaching_time ? ` · ${subj.teaching_time}` : ''}
+                                  </span>
+                                </p>
+                              )}
                             </div>
-                            <div className="w-full h-2 rounded-full bg-[#EAEFF0] overflow-hidden">
-                              <div
-                                className="h-full rounded-full"
-                                style={{
-                                  width: `${Math.max(8, mastery?.avg_score_pct ?? 8)}%`,
-                                  backgroundColor: subj.color_accent || '#006673',
-                                }}
-                              />
+
+                            <div className="space-y-2">
+                              <div className="flex items-center justify-between text-xs">
+                                <span className="text-[#3D494B] font-medium">
+                                  {mastery && mastery.exams_completed > 0
+                                    ? `${mastery.avg_score_pct}% mastery`
+                                    : 'Ready to start'}
+                                </span>
+                                <span className="text-[#006673] font-semibold flex items-center gap-1">
+                                  <span>Enter</span>
+                                  <ArrowRight className="w-3.5 h-3.5" />
+                                </span>
+                              </div>
+                              <div className="w-full h-2 rounded-full bg-[#EAEFF0] overflow-hidden">
+                                <div
+                                  className="h-full rounded-full"
+                                  style={{
+                                    width: `${Math.max(8, mastery?.avg_score_pct ?? 8)}%`,
+                                    backgroundColor: subj.color_accent || '#006673',
+                                  }}
+                                />
+                              </div>
                             </div>
                           </div>
                         </button>

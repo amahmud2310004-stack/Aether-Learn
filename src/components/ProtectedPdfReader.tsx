@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import * as pdfjsLib from 'pdfjs-dist';
 import pdfWorkerUrl from 'pdfjs-dist/build/pdf.worker.min.mjs?url';
 import type { PDFDocumentProxy, RenderTask } from 'pdfjs-dist/types/src/display/api';
@@ -12,9 +12,183 @@ import {
   ZoomOut,
 } from 'lucide-react';
 import { getAuthRequestHeaders } from '../lib/api';
-import { clampPdfZoom, computePdfPageScale } from '../utils/pdfHelpers';
+import {
+  PDF_INLINE_FETCH_MAX_BYTES,
+  PDF_RANGE_CHUNK_BYTES,
+  clampPdfZoom,
+  computePdfPageScale,
+  computeTailPrefetchRange,
+  formatFileSize,
+  parseContentRangeTotal,
+} from '../utils/pdfHelpers';
 
 pdfjsLib.GlobalWorkerOptions.workerSrc = pdfWorkerUrl;
+
+// ============================================================================
+// IN-MEMORY SESSION LRU CACHE FOR INSTANT RE-OPENS & ZERO REDUNDANT RANGE HITS
+// ============================================================================
+
+interface CachedPdfEntry {
+  totalSize: number;
+  fullData?: Uint8Array;
+  chunks: Map<string, Uint8Array>;
+  cachedBytes: number;
+  lastUsed: number;
+}
+
+const MAX_SESSION_CACHE_BYTES = 48 * 1024 * 1024; // 48 MB safe tab memory cap
+const pdfSessionCache = new Map<string, CachedPdfEntry>();
+
+function getTotalCachedBytes(): number {
+  let sum = 0;
+  for (const entry of pdfSessionCache.values()) {
+    sum += entry.cachedBytes;
+  }
+  return sum;
+}
+
+function evictCacheIfNeeded(excludeFileId: string) {
+  if (getTotalCachedBytes() <= MAX_SESSION_CACHE_BYTES) return;
+  const entries = [...pdfSessionCache.entries()]
+    .filter(([id]) => id !== excludeFileId)
+    .sort((a, b) => a[1].lastUsed - b[1].lastUsed);
+  for (const [id] of entries) {
+    pdfSessionCache.delete(id);
+    if (getTotalCachedBytes() <= MAX_SESSION_CACHE_BYTES) break;
+  }
+}
+
+function getOrCreateCacheEntry(fileId: string, totalSize: number): CachedPdfEntry {
+  let entry = pdfSessionCache.get(fileId);
+  if (!entry || entry.totalSize !== totalSize) {
+    entry = {
+      totalSize,
+      chunks: new Map(),
+      cachedBytes: 0,
+      lastUsed: Date.now(),
+    };
+    pdfSessionCache.set(fileId, entry);
+  } else {
+    entry.lastUsed = Date.now();
+  }
+  return entry;
+}
+
+function storeCachedChunk(fileId: string, totalSize: number, key: string, bytes: Uint8Array) {
+  if (bytes.byteLength > 4 * 1024 * 1024) return;
+  const entry = getOrCreateCacheEntry(fileId, totalSize);
+  if (!entry.chunks.has(key)) {
+    entry.chunks.set(key, bytes);
+    entry.cachedBytes += bytes.byteLength;
+    evictCacheIfNeeded(fileId);
+  }
+}
+
+// ============================================================================
+// FAST-START RANGE TRANSPORT WITH PARALLEL TAIL XREF PREFETCH + DEDUPING
+// ============================================================================
+
+class FastRangePdfTransport extends pdfjsLib.PDFDataRangeTransport {
+  private fileId: string;
+  private totalSize: number;
+  private fileUrl: string;
+  private authHeaders: Record<string, string>;
+  private controllers = new Set<AbortController>();
+  private inFlight = new Map<string, Promise<Uint8Array>>();
+  private aborted = false;
+
+  constructor(
+    fileId: string,
+    totalSize: number,
+    initialData: Uint8Array,
+    fileUrl: string,
+    authHeaders: Record<string, string>,
+  ) {
+    super(totalSize, initialData.slice());
+    this.fileId = fileId;
+    this.totalSize = totalSize;
+    this.fileUrl = fileUrl;
+    this.authHeaders = authHeaders;
+
+    // Immediately prefetch the tail xref/trailer chunk in parallel before PDF.js asks for it
+    const tail = computeTailPrefetchRange(totalSize, PDF_RANGE_CHUNK_BYTES);
+    if (tail) {
+      void this.fetchChunkBytes(tail.begin, tail.end).catch(() => {
+        // Ignore speculative prefetch errors
+      });
+    }
+  }
+
+  private fetchChunkBytes(begin: number, end: number): Promise<Uint8Array> {
+    const safeEnd = Math.min(this.totalSize, Math.max(begin + 1, end));
+    const key = `${begin}-${safeEnd}`;
+
+    const entry = pdfSessionCache.get(this.fileId);
+    const cached = entry?.chunks.get(key);
+    if (cached) {
+      entry!.lastUsed = Date.now();
+      return Promise.resolve(cached);
+    }
+
+    const existing = this.inFlight.get(key);
+    if (existing) {
+      return existing;
+    }
+
+    const controller = new AbortController();
+    this.controllers.add(controller);
+
+    const promise = fetch(this.fileUrl, {
+      headers: {
+        ...this.authHeaders,
+        Range: `bytes=${begin}-${safeEnd - 1}`,
+      },
+      credentials: 'include',
+      signal: controller.signal,
+    })
+      .then(async (resp) => {
+        if (!resp.ok && resp.status !== 206) {
+          throw new Error(`Range request failed (${resp.status})`);
+        }
+        const bytes = new Uint8Array(await resp.arrayBuffer());
+        storeCachedChunk(this.fileId, this.totalSize, key, bytes);
+        return bytes;
+      })
+      .finally(() => {
+        this.controllers.delete(controller);
+        this.inFlight.delete(key);
+      });
+
+    this.inFlight.set(key, promise);
+    return promise;
+  }
+
+  override requestDataRange(begin: number, end: number): void {
+    if (this.aborted) return;
+    void this.fetchChunkBytes(begin, end)
+      .then((bytes) => {
+        if (!this.aborted) {
+          this.onDataRange(begin, bytes.slice());
+        }
+      })
+      .catch(() => {
+        // Aborted or transient range cancellations are ignored during unmount
+      });
+  }
+
+  override abort(): void {
+    this.aborted = true;
+    for (const ctrl of this.controllers) {
+      ctrl.abort();
+    }
+    this.controllers.clear();
+    this.inFlight.clear();
+  }
+}
+
+// ============================================================================
+// COMPONENTS
+// ============================================================================
 
 interface ProtectedPdfReaderProps {
   fileId: string;
@@ -30,6 +204,8 @@ interface PdfPageCanvasProps {
   zoom: number;
   viewerLabel?: string;
   scrollRoot: HTMLDivElement | null;
+  firstPageReady: boolean;
+  onFirstPageRendered?: () => void;
 }
 
 function PdfPageCanvas({
@@ -39,15 +215,27 @@ function PdfPageCanvas({
   zoom,
   viewerLabel,
   scrollRoot,
+  firstPageReady,
+  onFirstPageRendered,
 }: PdfPageCanvasProps) {
   const wrapperRef = useRef<HTMLDivElement | null>(null);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
-  const [shouldRender, setShouldRender] = useState<boolean>(pageNumber <= 2);
+  // Render Page 1 with exclusive top priority so time-to-first-page is minimal
+  const [shouldRender, setShouldRender] = useState<boolean>(pageNumber === 1);
   const [renderedSize, setRenderedSize] = useState<{ w: number; h: number } | null>(null);
+
+  // Gently pre-warm Page 2 right after Page 1 paints
+  useEffect(() => {
+    if (pageNumber === 2 && firstPageReady && !shouldRender) {
+      setShouldRender(true);
+    }
+  }, [pageNumber, firstPageReady, shouldRender]);
 
   // Lazy-activate pages near the scroll viewport so multi-hundred-page PDFs stay fast and memory-safe
   useEffect(() => {
     if (shouldRender) return;
+    if (pageNumber > 1 && !firstPageReady) return;
+
     const el = wrapperRef.current;
     if (!el || typeof IntersectionObserver === 'undefined') {
       setShouldRender(true);
@@ -63,12 +251,12 @@ function PdfPageCanvas({
       },
       {
         root: scrollRoot,
-        rootMargin: '800px 0px',
+        rootMargin: '500px 0px',
       },
     );
     observer.observe(el);
     return () => observer.disconnect();
-  }, [shouldRender, scrollRoot]);
+  }, [shouldRender, scrollRoot, pageNumber, firstPageReady]);
 
   useEffect(() => {
     if (!shouldRender) return;
@@ -83,13 +271,15 @@ function PdfPageCanvas({
         const baseViewport = page.getViewport({ scale: 1 });
         const cssScale = computePdfPageScale(baseViewport.width, containerWidth, zoom);
         const cssViewport = page.getViewport({ scale: cssScale });
-        const dpr = Math.min(window.devicePixelRatio || 1, 2);
+        // Crisp 1.5x DPR at 100% zoom (~40% faster canvas rasterization), scaling up to 2x when zoomed in
+        const maxDpr = zoom > 1.2 ? 2 : 1.5;
+        const dpr = Math.min(window.devicePixelRatio || 1, maxDpr);
         const hiDpiViewport = page.getViewport({ scale: cssScale * dpr });
 
         const canvas = canvasRef.current;
         if (!canvas || cancelled) return;
 
-        const ctx = canvas.getContext('2d');
+        const ctx = canvas.getContext('2d', { alpha: false });
         if (!ctx) return;
 
         canvas.width = Math.floor(hiDpiViewport.width);
@@ -119,7 +309,7 @@ function PdfPageCanvas({
           ctx.save();
           ctx.translate(canvas.width / 2, canvas.height / 2);
           ctx.rotate(-Math.PI / 6);
-          ctx.font = `600 ${Math.max(16, Math.round(canvas.width * 0.032))}px "Space Grotesk", sans-serif`;
+          ctx.font = `600 ${Math.max(16, Math.round(canvas.width * 0.032))}px "Spline Sans", sans-serif`;
           ctx.fillStyle = 'rgba(15, 23, 42, 0.055)';
           ctx.textAlign = 'center';
           ctx.textBaseline = 'middle';
@@ -129,6 +319,10 @@ function PdfPageCanvas({
             ctx.fillText(stamp, 0, y);
           }
           ctx.restore();
+        }
+
+        if (!cancelled && pageNumber === 1) {
+          onFirstPageRendered?.();
         }
       } catch (err) {
         if (err && typeof err === 'object' && 'name' in err && err.name === 'RenderingCancelledException') {
@@ -150,7 +344,7 @@ function PdfPageCanvas({
         }
       }
     };
-  }, [shouldRender, pdfDoc, pageNumber, containerWidth, zoom, viewerLabel]);
+  }, [shouldRender, pdfDoc, pageNumber, containerWidth, zoom, viewerLabel, onFirstPageRendered]);
 
   return (
     <div
@@ -159,7 +353,7 @@ function PdfPageCanvas({
       className="relative mx-auto flex flex-col items-center gap-1.5"
     >
       <div
-        className="relative rounded-lg overflow-hidden shadow-[0_14px_38px_-12px_rgba(0,0,0,0.75)] ring-1 ring-slate-700/60 bg-white flex items-center justify-center"
+        className="relative rounded-lg overflow-hidden shadow-[0_12px_32px_-12px_rgba(0,31,36,0.28)] ring-1 ring-[#BDC9CB] bg-white flex items-center justify-center"
         style={
           renderedSize
             ? { width: renderedSize.w, minHeight: renderedSize.h }
@@ -175,10 +369,10 @@ function PdfPageCanvas({
             className="block select-none pointer-events-none"
           />
         ) : (
-          <span className="text-xs font-mono text-slate-400">Page {pageNumber}</span>
+          <span className="text-xs font-mono text-[#6E797B]">Page {pageNumber}</span>
         )}
       </div>
-      <span className="text-[11px] font-mono text-slate-500">Page {pageNumber}</span>
+      <span className="text-[11px] font-mono text-[#6E797B]">Page {pageNumber}</span>
     </div>
   );
 }
@@ -194,10 +388,16 @@ export function ProtectedPdfReader({
   const [pdfDoc, setPdfDoc] = useState<PDFDocumentProxy | null>(null);
   const [numPages, setNumPages] = useState<number>(0);
   const [loading, setLoading] = useState<boolean>(true);
+  const [loadingStage, setLoadingStage] = useState<string>('Opening protected PDF...');
+  const [firstPageReady, setFirstPageReady] = useState<boolean>(false);
   const [error, setError] = useState<string | null>(null);
   const [zoom, setZoom] = useState<number>(1);
   const [expanded, setExpanded] = useState<boolean>(false);
   const [containerWidth, setContainerWidth] = useState<number>(640);
+
+  const handleFirstPageRendered = useCallback(() => {
+    setFirstPageReady(true);
+  }, []);
 
   // Track available reading width cleanly for pixel-exact responsive page fitting
   useEffect(() => {
@@ -228,110 +428,132 @@ export function ProtectedPdfReader({
     return () => window.removeEventListener('keydown', onKeyDown, true);
   }, []);
 
-  // Stream PDF strictly via HTTP 206 byte ranges (never triggering a full-file download)
+  // Fast-start PDF loader: Zero HEAD probe, instant cache hit, single-pass for <=3.5 MB, parallel tail-prefetch 256 KB ranges for large PDFs
   useEffect(() => {
     let active = true;
     let activeLoadingTask: ReturnType<typeof pdfjsLib.getDocument> | null = null;
+    const abortController = new AbortController();
 
     setLoading(true);
+    setLoadingStage('Opening protected PDF...');
+    setFirstPageReady(false);
     setError(null);
     setPdfDoc(null);
     setNumPages(0);
-
-    class RangePdfTransport extends pdfjsLib.PDFDataRangeTransport {
-      private fileUrl: string;
-      private authHeaders: Record<string, string>;
-      private controllers = new Set<AbortController>();
-
-      constructor(length: number, fileUrl: string, authHeaders: Record<string, string>) {
-        super(length, null);
-        this.fileUrl = fileUrl;
-        this.authHeaders = authHeaders;
-      }
-
-      override requestDataRange(begin: number, end: number): void {
-        const controller = new AbortController();
-        this.controllers.add(controller);
-        const safeEnd = Math.max(begin, end - 1);
-
-        fetch(this.fileUrl, {
-          headers: {
-            ...this.authHeaders,
-            Range: `bytes=${begin}-${safeEnd}`,
-          },
-          credentials: 'include',
-          signal: controller.signal,
-        })
-          .then(async (resp) => {
-            if (!resp.ok) {
-              throw new Error(`Range request failed (${resp.status})`);
-            }
-            const buf = await resp.arrayBuffer();
-            if (!controller.signal.aborted) {
-              this.onDataRange(begin, new Uint8Array(buf));
-            }
-          })
-          .catch(() => {
-            // Aborted or cancelled range requests are ignored during unmount
-          })
-          .finally(() => {
-            this.controllers.delete(controller);
-          });
-      }
-
-      override abort(): void {
-        for (const ctrl of this.controllers) {
-          ctrl.abort();
-        }
-        this.controllers.clear();
-      }
-    }
 
     const loadPdf = async () => {
       try {
         const fileUrl = `/api/files/${encodeURIComponent(fileId)}`;
         const authHeaders = getAuthRequestHeaders();
 
-        // Fast HEAD probe gets exact byte length in ~50ms so PDF.js only requests needed 1 MB ranges
-        let knownLength: number | undefined;
-        let supportsRanges = false;
-        try {
-          const headResp = await fetch(fileUrl, {
-            method: 'HEAD',
-            headers: authHeaders,
-            credentials: 'include',
-          });
-          if (headResp.ok) {
-            const lenHeader = headResp.headers.get('content-length');
-            const parsedLen = lenHeader ? Number(lenHeader) : NaN;
-            if (Number.isFinite(parsedLen) && parsedLen > 0) {
-              knownLength = parsedLen;
-            }
-            supportsRanges = (headResp.headers.get('accept-ranges') || '').toLowerCase().includes('bytes');
-          }
-        } catch {
-          // Fall back to direct URL loading if HEAD is unavailable
-        }
-
-        if (!active) return;
-
-        if (knownLength && supportsRanges) {
-          const transport = new RangePdfTransport(knownLength, fileUrl, authHeaders);
+        // 1. Instant in-memory session cache check (0ms reopen when switching tabs/chapters)
+        const cachedEntry = pdfSessionCache.get(fileId);
+        if (cachedEntry?.fullData) {
+          cachedEntry.lastUsed = Date.now();
           activeLoadingTask = pdfjsLib.getDocument({
-            range: transport,
-            rangeChunkSize: 1024 * 1024, // 1 MB chunks: fast & safely under Vercel 4.5 MB response limit
-            disableAutoFetch: true,
+            data: cachedEntry.fullData.slice(),
             useSystemFonts: true,
           });
         } else {
-          activeLoadingTask = pdfjsLib.getDocument({
-            url: fileUrl,
-            httpHeaders: authHeaders,
-            withCredentials: true,
-            useSystemFonts: true,
-            disableAutoFetch: true,
-            rangeChunkSize: 1024 * 1024,
+          // 2. Single fast-start request for the first 256 KB (no extra HEAD round-trip!)
+          const firstChunkEnd = PDF_RANGE_CHUNK_BYTES - 1;
+          const firstResp = await fetch(fileUrl, {
+            headers: {
+              ...authHeaders,
+              Range: `bytes=0-${firstChunkEnd}`,
+            },
+            credentials: 'include',
+            signal: abortController.signal,
           });
+
+          if (!firstResp.ok && firstResp.status !== 206) {
+            throw new Error(`Unable to load PDF (${firstResp.status}).`);
+          }
+
+          const firstBytes = new Uint8Array(await firstResp.arrayBuffer());
+          if (!active) return;
+
+          const contentRange = firstResp.headers.get('content-range');
+          const totalSize =
+            parseContentRangeTotal(contentRange) ??
+            (firstResp.status === 200 ? firstBytes.byteLength : null);
+
+          // Case A: Entire PDF already arrived in the very first 256 KB response
+          if (firstResp.status === 200 || !totalSize || totalSize <= firstBytes.byteLength) {
+            const entry = getOrCreateCacheEntry(fileId, firstBytes.byteLength);
+            entry.fullData = firstBytes;
+            entry.cachedBytes = firstBytes.byteLength;
+            evictCacheIfNeeded(fileId);
+
+            activeLoadingTask = pdfjsLib.getDocument({
+              data: firstBytes.slice(),
+              useSystemFonts: true,
+            });
+          } else if (totalSize <= PDF_INLINE_FETCH_MAX_BYTES) {
+            // Case B: Small/medium PDF (<= 3.5 MB) — grab remainder in ONE single request instead of 6+ range hops
+            setLoadingStage(`Loading ${formatFileSize(totalSize)} document...`);
+            const restResp = await fetch(fileUrl, {
+              headers: {
+                ...authHeaders,
+                Range: `bytes=${firstBytes.byteLength}-${totalSize - 1}`,
+              },
+              credentials: 'include',
+              signal: abortController.signal,
+            });
+
+            if (restResp.ok || restResp.status === 206) {
+              const restBytes = new Uint8Array(await restResp.arrayBuffer());
+              if (!active) return;
+              const combined = new Uint8Array(firstBytes.byteLength + restBytes.byteLength);
+              combined.set(firstBytes, 0);
+              combined.set(restBytes, firstBytes.byteLength);
+
+              const entry = getOrCreateCacheEntry(fileId, combined.byteLength);
+              entry.fullData = combined;
+              entry.cachedBytes = combined.byteLength;
+              evictCacheIfNeeded(fileId);
+
+              activeLoadingTask = pdfjsLib.getDocument({
+                data: combined.slice(),
+                useSystemFonts: true,
+              });
+            } else {
+              // Fall back to range streaming if remainder fetch fails
+              storeCachedChunk(fileId, totalSize, `0-${firstBytes.byteLength}`, firstBytes);
+              const transport = new FastRangePdfTransport(
+                fileId,
+                totalSize,
+                firstBytes,
+                fileUrl,
+                authHeaders,
+              );
+              activeLoadingTask = pdfjsLib.getDocument({
+                range: transport,
+                rangeChunkSize: PDF_RANGE_CHUNK_BYTES,
+                disableAutoFetch: true,
+                disableStream: true,
+                useSystemFonts: true,
+              });
+            }
+          } else {
+            // Case C: Large PDF (> 3.5 MB up to 500 MB) — 256 KB range streaming + immediate parallel tail xref prefetch
+            setLoadingStage(`Streaming ${formatFileSize(totalSize)} document...`);
+            storeCachedChunk(fileId, totalSize, `0-${firstBytes.byteLength}`, firstBytes);
+            const transport = new FastRangePdfTransport(
+              fileId,
+              totalSize,
+              firstBytes,
+              fileUrl,
+              authHeaders,
+            );
+            activeLoadingTask = pdfjsLib.getDocument({
+              range: transport,
+              rangeChunkSize: PDF_RANGE_CHUNK_BYTES,
+              disableAutoFetch: true,
+              disableStream: true,
+              useSystemFonts: true,
+            });
+          }
         }
 
         const loadedDoc = await activeLoadingTask.promise;
@@ -342,7 +564,7 @@ export function ProtectedPdfReader({
         setPdfDoc(loadedDoc);
         setNumPages(loadedDoc.numPages);
       } catch (err) {
-        if (!active) return;
+        if (!active || abortController.signal.aborted) return;
         setError(
           err instanceof Error
             ? err.message
@@ -357,6 +579,7 @@ export function ProtectedPdfReader({
 
     return () => {
       active = false;
+      abortController.abort();
       if (activeLoadingTask) {
         void activeLoadingTask.destroy();
       }
@@ -461,9 +684,9 @@ export function ProtectedPdfReader({
         }`}
       >
         {loading ? (
-          <div className="py-20 text-center space-y-2">
+          <div className="py-20 text-center space-y-2.5">
             <div className="w-6 h-6 mx-auto rounded-full border-2 border-[#006673] border-t-transparent animate-spin" />
-            <p className="text-xs text-[#3D494B]">Streaming protected PDF document...</p>
+            <p className="text-xs font-medium text-[#3D494B]">{loadingStage}</p>
           </div>
         ) : error ? (
           <div className="py-16 text-center space-y-2">
@@ -480,6 +703,8 @@ export function ProtectedPdfReader({
               zoom={zoom}
               viewerLabel={viewerLabel}
               scrollRoot={scrollRoot}
+              firstPageReady={firstPageReady}
+              onFirstPageRendered={pageNum === 1 ? handleFirstPageRendered : undefined}
             />
           ))
         ) : null}

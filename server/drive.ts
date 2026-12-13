@@ -338,12 +338,18 @@ export function getLocalFileStreamInfo(fileId: string): LocalFileStreamInfo | nu
   return null;
 }
 
+const driveMetaCache = new Map<
+  string,
+  { expiresAt: number; fileName: string; mimeType: string; totalSize: number | null }
+>();
+
 /**
- * Fetches metadata + optional byte range from Google Drive for remote streaming.
+ * Fetches optional byte range from Google Drive in ONE HTTP call (reusing cached metadata).
  */
 export async function fetchDriveFileRange(
   fileId: string,
   rangeHeader?: string,
+  requireFilename = false,
 ): Promise<{
   status: number;
   buffer: Buffer;
@@ -357,12 +363,27 @@ export async function fetchDriveFileRange(
   }
 
   const accessToken = await getDriveAccessToken();
-  const metaResp = await fetch(
-    `https://www.googleapis.com/drive/v3/files/${encodeURIComponent(fileId)}?fields=name,mimeType,size`,
-    { headers: { Authorization: `Bearer ${accessToken}` } },
-  );
-  if (!metaResp.ok) return null;
-  const meta = (await metaResp.json()) as { name?: string; mimeType?: string; size?: string };
+  const now = Date.now();
+  let cached = driveMetaCache.get(fileId);
+  if (cached && now >= cached.expiresAt) {
+    cached = undefined;
+  }
+
+  if (!cached && requireFilename) {
+    const metaResp = await fetch(
+      `https://www.googleapis.com/drive/v3/files/${encodeURIComponent(fileId)}?fields=name,mimeType,size`,
+      { headers: { Authorization: `Bearer ${accessToken}` } },
+    );
+    if (!metaResp.ok) return null;
+    const meta = (await metaResp.json()) as { name?: string; mimeType?: string; size?: string };
+    cached = {
+      expiresAt: now + 600_000,
+      fileName: sanitizeFilename(meta.name || fileId),
+      mimeType: meta.mimeType || 'application/octet-stream',
+      totalSize: meta.size ? Number(meta.size) : null,
+    };
+    driveMetaCache.set(fileId, cached);
+  }
 
   const headers: Record<string, string> = { Authorization: `Bearer ${accessToken}` };
   if (rangeHeader) {
@@ -375,13 +396,30 @@ export async function fetchDriveFileRange(
   );
   if (!mediaResp.ok && mediaResp.status !== 206) return null;
   const arrayBuf = await mediaResp.arrayBuffer();
+  const contentRange = mediaResp.headers.get('content-range');
+  const totalMatch = contentRange?.match(/\/(\d+)$/);
+  const totalSize = cached?.totalSize ?? (totalMatch ? Number(totalMatch[1]) : null);
+  const mimeType =
+    cached?.mimeType ||
+    (mediaResp.headers.get('content-type')?.split(';')[0].trim() || 'application/pdf');
+  const fileName = cached?.fileName || sanitizeFilename(`${fileId}.pdf`);
+
+  if (!cached) {
+    driveMetaCache.set(fileId, {
+      expiresAt: now + 600_000,
+      fileName,
+      mimeType,
+      totalSize,
+    });
+  }
+
   return {
     status: mediaResp.status,
     buffer: Buffer.from(arrayBuf),
-    fileName: sanitizeFilename(meta.name || fileId),
-    mimeType: meta.mimeType || 'application/octet-stream',
-    contentRange: mediaResp.headers.get('content-range'),
-    totalSize: meta.size ? Number(meta.size) : null,
+    fileName,
+    mimeType,
+    contentRange,
+    totalSize,
   };
 }
 
