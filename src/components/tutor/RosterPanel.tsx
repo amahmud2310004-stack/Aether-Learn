@@ -133,15 +133,15 @@ export function RosterPanel({ students, subjects, onRefresh }: RosterPanelProps)
       {/* Left: Create Student Form */}
       <section className="xl:col-span-4 bento-surface rounded-2xl p-6 space-y-4">
         <div>
-          <h2 className="font-display text-lg font-semibold text-white">Create Student Account</h2>
-          <p className="text-xs text-slate-400 mt-1">
+          <h2 className="font-display text-lg font-bold text-[#171C1E]">Create Student Account</h2>
+          <p className="text-xs text-[#3D494B] mt-1">
             Issue private credentials and assign subjects. Public sign-ups remain disabled.
           </p>
         </div>
 
         <form onSubmit={handleCreateStudent} className="space-y-3.5">
           <div>
-            <label htmlFor="stu-name" className="block text-xs font-medium text-slate-300 mb-1">
+            <label htmlFor="stu-name" className="block text-xs font-semibold text-[#171C1E] mb-1">
               Full Name
             </label>
             <input
@@ -151,13 +151,13 @@ export function RosterPanel({ students, subjects, onRefresh }: RosterPanelProps)
               value={fullName}
               onChange={(e) => setFullName(e.target.value)}
               placeholder="e.g. Noah Alvarez"
-              className="w-full rounded-xl bg-[#090D16] border border-slate-700/80 px-3 py-2 text-sm text-white placeholder:text-slate-500 focus:outline-none focus:border-[#00F5D4]"
+              className="w-full rounded-[14px] bg-[#F0F4F5] border border-[#BDC9CB] px-3 py-2 text-sm text-[#171C1E] placeholder:text-[#6D797C] focus:bg-white focus:outline-none focus:border-[#006673] focus:ring-2 focus:ring-[#006673]/20"
             />
           </div>
 
           <div className="grid grid-cols-2 gap-3">
             <div>
-              <label htmlFor="stu-username" className="block text-xs font-medium text-slate-300 mb-1">
+              <label htmlFor="stu-username" className="block text-xs font-semibold text-[#171C1E] mb-1">
                 Username / ID
               </label>
               <input
@@ -167,19 +167,19 @@ export function RosterPanel({ students, subjects, onRefresh }: RosterPanelProps)
                 value={username}
                 onChange={(e) => setUsername(e.target.value)}
                 placeholder="noah_a"
-                className="w-full rounded-xl bg-[#090D16] border border-slate-700/80 px-3 py-2 text-sm font-mono text-white placeholder:text-slate-500 focus:outline-none focus:border-[#00F5D4]"
+                className="w-full rounded-[14px] bg-[#F0F4F5] border border-[#BDC9CB] px-3 py-2 text-sm font-mono text-[#171C1E] placeholder:text-[#6D797C] focus:bg-white focus:outline-none focus:border-[#006673] focus:ring-2 focus:ring-[#006673]/20"
               />
             </div>
 
             <div>
-              <label htmlFor="stu-grade" className="block text-xs font-medium text-slate-300 mb-1">
+              <label htmlFor="stu-grade" className="block text-xs font-semibold text-[#171C1E] mb-1">
                 Grade Level
               </label>
               <select
                 id="stu-grade"
                 value={gradeLevel}
                 onChange={(e) => setGradeLevel(e.target.value)}
-                className="w-full rounded-xl bg-[#090D16] border border-slate-700/80 px-3 py-2 text-sm text-white focus:outline-none focus:border-[#00F5D4]"
+                className="w-full rounded-[14px] bg-[#F0F4F5] border border-[#BDC9CB] px-3 py-2 text-sm text-[#171C1E] focus:bg-white focus:outline-none focus:border-[#006673] focus:ring-2 focus:ring-[#006673]/20"
               >
                 {['Grade 5', 'Grade 6', 'Grade 7', 'Grade 8', 'Grade 9', 'Grade 10', 'Grade 11', 'Grade 12'].map(
                   (g) => (
@@ -193,7 +193,7 @@ export function RosterPanel({ students, subjects, onRefresh }: RosterPanelProps)
           </div>
 
           <div>
-            <label htmlFor="stu-pass" className="block text-xs font-medium text-slate-300 mb-1">
+            <label htmlFor="stu-pass" className="block text-xs font-semibold text-[#171C1E] mb-1">
               Initial Password / PIN
             </label>
             <input
@@ -204,17 +204,17 @@ export function RosterPanel({ students, subjects, onRefresh }: RosterPanelProps)
               value={password}
               onChange={(e) => setPassword(e.target.value)}
               placeholder="e.g. physics42"
-              className="w-full rounded-xl bg-[#090D16] border border-slate-700/80 px-3 py-2 text-sm font-mono text-white placeholder:text-slate-500 focus:outline-none focus:border-[#00F5D4]"
+              className="w-full rounded-[14px] bg-[#F0F4F5] border border-[#BDC9CB] px-3 py-2 text-sm font-mono text-[#171C1E] placeholder:text-[#6D797C] focus:bg-white focus:outline-none focus:border-[#006673] focus:ring-2 focus:ring-[#006673]/20"
             />
           </div>
 
           <div>
-            <span className="block text-xs font-medium text-slate-300 mb-1.5">
+            <span className="block text-xs font-semibold text-[#171C1E] mb-1.5">
               Enrolled Subjects
             </span>
             <div className="grid grid-cols-1 gap-1.5">
               {subjects.length === 0 ? (
-                <p className="text-xs text-slate-500 p-3 rounded-xl bg-[#090D16] border border-dashed border-slate-800">
+                <p className="text-xs text-[#6D797C] p-3 rounded-xl bg-[#F0F4F5] border border-dashed border-[#BDC9CB]">
                   No subjects created yet — you can enroll students after creating subjects in Chapter Lab.
                 </p>
               ) : (
@@ -225,8 +225,8 @@ export function RosterPanel({ students, subjects, onRefresh }: RosterPanelProps)
                       key={subj.id}
                       className={`flex items-center justify-between px-3 py-2 rounded-xl border text-xs cursor-pointer transition-colors ${
                         checked
-                          ? 'bg-[#00F5D4]/10 border-[#00F5D4]/40 text-white'
-                          : 'bg-[#090D16] border-slate-800 text-slate-400 hover:border-slate-700'
+                          ? 'bg-[#D2F7FF]/65 border-[#006673] text-[#001F24] font-semibold'
+                          : 'bg-[#F0F4F5] border-[#BDC9CB] text-[#3D494B] hover:border-[#006673]'
                       }`}
                     >
                       <span className="flex items-center gap-2">
@@ -234,7 +234,7 @@ export function RosterPanel({ students, subjects, onRefresh }: RosterPanelProps)
                           type="checkbox"
                           checked={checked}
                           onChange={() => toggleSubjectSelection(subj.id)}
-                          className="accent-[#00F5D4]"
+                          className="accent-[#006673]"
                         />
                         <span>{subj.title}</span>
                       </span>
@@ -248,7 +248,7 @@ export function RosterPanel({ students, subjects, onRefresh }: RosterPanelProps)
           <button
             type="submit"
             disabled={creating}
-            className="w-full py-2.5 px-4 rounded-xl bg-[#00F5D4] text-[#090D16] font-semibold text-sm hover:bg-[#22ffe0] transition-colors flex items-center justify-center gap-2 disabled:opacity-60 cursor-pointer"
+            className="w-full py-2.5 px-4 rounded-[14px] bg-[#006673] text-white font-semibold text-sm hover:bg-[#005762] transition-colors flex items-center justify-center gap-2 disabled:opacity-60 cursor-pointer"
           >
             <Plus className="w-4 h-4" />
             <span>{creating ? 'Creating Account...' : 'Create Student Account'}</span>
@@ -258,10 +258,10 @@ export function RosterPanel({ students, subjects, onRefresh }: RosterPanelProps)
         {feedback && (
           <p
             role="status"
-            className={`text-xs rounded-xl px-3.5 py-2.5 border ${
+            className={`text-xs font-medium rounded-xl px-3.5 py-2.5 border ${
               feedback.type === 'ok'
-                ? 'bg-emerald-950/50 border-emerald-500/30 text-emerald-200'
-                : 'bg-rose-950/50 border-rose-500/30 text-rose-200'
+                ? 'bg-[#D2F7FF] border-[#006673]/30 text-[#001F24]'
+                : 'bg-[#FFDAD3] border-[#D5563E]/30 text-[#5B190E]'
             }`}
           >
             {feedback.text}
@@ -273,22 +273,22 @@ export function RosterPanel({ students, subjects, onRefresh }: RosterPanelProps)
       <section className="xl:col-span-8 bento-surface rounded-2xl p-6 space-y-4">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div>
-            <h2 className="font-display text-lg font-semibold text-white">
+            <h2 className="font-display text-lg font-bold text-[#171C1E]">
               Student Roster ({students.length})
             </h2>
-            <p className="text-xs text-slate-400 mt-0.5">
+            <p className="text-xs text-[#3D494B] mt-0.5">
               Toggle subject enrollments, reset passwords, or pause access in one click.
             </p>
           </div>
           <div className="relative w-full sm:w-64">
-            <Search className="w-4 h-4 text-slate-500 absolute left-3 top-1/2 -translate-y-1/2" />
+            <Search className="w-4 h-4 text-[#6D797C] absolute left-3 top-1/2 -translate-y-1/2" />
             <input
               type="search"
               aria-label="Search students"
               value={search}
               onChange={(e) => setSearch(e.target.value)}
               placeholder="Filter by name or ID..."
-              className="w-full rounded-xl bg-[#090D16] border border-slate-800 pl-9 pr-3 py-2 text-xs text-white placeholder:text-slate-500 focus:outline-none focus:border-[#00F5D4]"
+              className="w-full rounded-[14px] bg-[#F0F4F5] border border-[#BDC9CB] pl-9 pr-3 py-2 text-xs text-[#171C1E] placeholder:text-[#6D797C] focus:bg-white focus:outline-none focus:border-[#006673]"
             />
           </div>
         </div>
@@ -296,10 +296,10 @@ export function RosterPanel({ students, subjects, onRefresh }: RosterPanelProps)
         {resetTarget && (
           <form
             onSubmit={handleResetPassword}
-            className="p-4 rounded-xl bg-[#090D16] border border-[#FFBE0B]/40 flex flex-col sm:flex-row items-stretch sm:items-center gap-3"
+            className="p-4 rounded-xl bg-[#FFF56C]/55 border border-[#BDC9CB] flex flex-col sm:flex-row items-stretch sm:items-center gap-3"
           >
             <div className="flex-1">
-              <p className="text-xs font-medium text-white">
+              <p className="text-xs font-semibold text-[#353200]">
                 Reset Password for {resetTarget.full_name} ({resetTarget.username})
               </p>
               <input
@@ -310,13 +310,13 @@ export function RosterPanel({ students, subjects, onRefresh }: RosterPanelProps)
                 value={resetPin}
                 onChange={(e) => setResetPin(e.target.value)}
                 placeholder="Enter new 4+ char password or PIN"
-                className="mt-1.5 w-full rounded-lg bg-[#101726] border border-slate-700 px-3 py-1.5 text-xs font-mono text-white focus:outline-none focus:border-[#FFBE0B]"
+                className="mt-1.5 w-full rounded-lg bg-white border border-[#BDC9CB] px-3 py-1.5 text-xs font-mono text-[#171C1E] focus:outline-none focus:border-[#006673]"
               />
             </div>
             <div className="flex items-center gap-2 shrink-0">
               <button
                 type="submit"
-                className="px-3.5 py-2 rounded-lg bg-[#FFBE0B] text-[#090D16] font-semibold text-xs hover:bg-[#ffca33] cursor-pointer whitespace-nowrap"
+                className="px-3.5 py-2 rounded-lg bg-[#006673] text-white font-semibold text-xs hover:bg-[#005762] cursor-pointer whitespace-nowrap"
               >
                 Save New PIN
               </button>
@@ -326,7 +326,7 @@ export function RosterPanel({ students, subjects, onRefresh }: RosterPanelProps)
                   setResetTarget(null);
                   setResetPin('');
                 }}
-                className="px-3 py-2 rounded-lg border border-slate-700 text-xs text-slate-300 hover:text-white cursor-pointer"
+                className="px-3 py-2 rounded-lg bg-white border border-[#BDC9CB] text-xs font-medium text-[#3D494B] hover:text-[#171C1E] cursor-pointer"
               >
                 Cancel
               </button>
@@ -334,9 +334,9 @@ export function RosterPanel({ students, subjects, onRefresh }: RosterPanelProps)
           </form>
         )}
 
-        <div className="divide-y divide-slate-800/80">
+        <div className="divide-y divide-[#EAEFF0]">
           {filtered.length === 0 ? (
-            <p className="py-8 text-center text-sm text-slate-400">
+            <p className="py-8 text-center text-sm text-[#6D797C]">
               No students match your filter.
             </p>
           ) : (
@@ -347,23 +347,23 @@ export function RosterPanel({ students, subjects, onRefresh }: RosterPanelProps)
               >
                 <div className="space-y-1 min-w-0">
                   <div className="flex items-center gap-2.5 flex-wrap">
-                    <h3 className="font-display text-sm font-semibold text-white">
+                    <h3 className="font-display text-sm font-bold text-[#171C1E]">
                       {student.full_name}
                     </h3>
-                    <span className="text-xs text-slate-400 font-mono">@{student.username}</span>
-                    <span aria-hidden="true" className="text-slate-600">·</span>
-                    <span className="text-xs text-slate-400">{student.grade_level}</span>
-                    <span aria-hidden="true" className="text-slate-600">·</span>
+                    <span className="text-xs text-[#3D494B] font-mono">@{student.username}</span>
+                    <span aria-hidden="true" className="text-[#BDC9CB]">·</span>
+                    <span className="text-xs text-[#3D494B]">{student.grade_level}</span>
+                    <span aria-hidden="true" className="text-[#BDC9CB]">·</span>
                     <span
-                      className={`text-xs font-medium ${
-                        student.is_active ? 'text-emerald-400' : 'text-rose-400'
+                      className={`text-xs font-semibold ${
+                        student.is_active ? 'text-[#006673]' : 'text-[#D5563E]'
                       }`}
                     >
                       {student.is_active ? 'Active' : 'Deactivated'}
                     </span>
                   </div>
 
-                  <p className="text-xs text-slate-400 font-mono tabular-nums">
+                  <p className="text-xs text-[#3D494B] font-mono tabular-nums">
                     {student.xp_points} XP · {formatHoursMinutes(student.total_study_seconds)} studied ·{' '}
                     {student.avg_exam_pct !== null ? `${student.avg_exam_pct}% avg exam` : 'No exams yet'}
                   </p>
@@ -378,10 +378,10 @@ export function RosterPanel({ students, subjects, onRefresh }: RosterPanelProps)
                           type="button"
                           onClick={() => handleToggleStudentSubject(student, subj.id)}
                           aria-pressed={enrolled}
-                          className={`px-2.5 py-1 rounded-lg text-[11px] font-medium border transition-colors cursor-pointer whitespace-nowrap ${
+                          className={`px-2.5 py-1 rounded-full text-[11px] font-semibold border transition-colors cursor-pointer whitespace-nowrap ${
                             enrolled
-                              ? 'bg-[#00F5D4]/12 border-[#00F5D4]/35 text-[#00F5D4]'
-                              : 'bg-transparent border-slate-800 text-slate-500 hover:text-slate-300'
+                              ? 'bg-[#D2F7FF] border-[#006673]/40 text-[#001F24]'
+                              : 'bg-[#F0F4F5] border-[#BDC9CB] text-[#3D494B] hover:border-[#006673]'
                           }`}
                         >
                           {enrolled ? '✓ ' : '+ '}
@@ -399,7 +399,7 @@ export function RosterPanel({ students, subjects, onRefresh }: RosterPanelProps)
                       setResetTarget(student);
                       setResetPin('');
                     }}
-                    className="px-3 py-2 rounded-xl border border-slate-700/80 text-xs text-slate-200 hover:border-[#FFBE0B]/60 hover:text-[#FFBE0B] transition-colors flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
+                    className="px-3 py-2 rounded-xl bg-[#F0F4F5] border border-[#BDC9CB] text-xs font-semibold text-[#171C1E] hover:border-[#006673] hover:text-[#006673] transition-colors flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
                   >
                     <KeyRound className="w-3.5 h-3.5" />
                     <span>Reset PIN</span>
@@ -407,10 +407,10 @@ export function RosterPanel({ students, subjects, onRefresh }: RosterPanelProps)
                   <button
                     type="button"
                     onClick={() => handleToggleActive(student)}
-                    className={`px-3 py-2 rounded-xl border text-xs transition-colors flex items-center gap-1.5 cursor-pointer whitespace-nowrap ${
+                    className={`px-3 py-2 rounded-xl border text-xs font-semibold transition-colors flex items-center gap-1.5 cursor-pointer whitespace-nowrap ${
                       student.is_active
-                        ? 'border-rose-500/30 text-rose-300 hover:bg-rose-950/40'
-                        : 'border-emerald-500/30 text-emerald-300 hover:bg-emerald-950/40'
+                        ? 'bg-[#FFDAD3]/65 border-[#D5563E]/35 text-[#5B190E] hover:bg-[#FFDAD3]'
+                        : 'bg-[#D2F7FF]/65 border-[#006673]/35 text-[#001F24] hover:bg-[#D2F7FF]'
                     }`}
                   >
                     {student.is_active ? (

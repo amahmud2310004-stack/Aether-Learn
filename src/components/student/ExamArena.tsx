@@ -3,6 +3,7 @@ import { motion } from 'motion/react';
 import {
   Award,
   CheckCircle2,
+  CloudCheck,
   HelpCircle,
   Send,
   Sparkles,
@@ -23,10 +24,10 @@ interface ExamArenaProps {
   onExamCompleted: (xpEarned: number, newXpTotal: number) => void;
 }
 
-const DIFFICULTIES: Array<{ level: ExamDifficulty; subtitle: string; accent: string }> = [
-  { level: 'Starter', subtitle: 'Core concepts & warm-up recall', accent: '#00F5D4' },
-  { level: 'Standard', subtitle: 'Applied problem-solving & formulas', accent: '#9D4EDD' },
-  { level: 'Boss Level', subtitle: 'Multi-step synthesis & edge cases', accent: '#FFBE0B' },
+const DIFFICULTIES: Array<{ level: ExamDifficulty; subtitle: string; badgeBg: string; badgeText: string }> = [
+  { level: 'Starter', subtitle: 'Core concepts & warm-up recall', badgeBg: 'bg-[#D2F7FF]', badgeText: 'text-[#001F24]' },
+  { level: 'Standard', subtitle: 'Applied problem-solving & formulas', badgeBg: 'bg-[#FFDAD3]', badgeText: 'text-[#5B190E]' },
+  { level: 'Boss Level', subtitle: 'Multi-step synthesis & edge cases', badgeBg: 'bg-[#FFF56C]', badgeText: 'text-[#353200]' },
 ];
 
 export function ExamArena({ chapter, onExamCompleted }: ExamArenaProps) {
@@ -165,15 +166,15 @@ export function ExamArena({ chapter, onExamCompleted }: ExamArenaProps) {
   if (phase === 'lobby') {
     return (
       <div className="bento-surface rounded-2xl p-6 sm:p-8 space-y-6">
-        <div className="space-y-2">
-          <div className="flex items-center gap-2 text-xs font-medium text-[#9D4EDD]">
-            <Sparkles className="w-4 h-4" />
-            <span>AI-Proctored Chapter Arena</span>
+        <div className="space-y-2.5">
+          <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#D2F7FF] text-[#001F24] text-xs font-semibold">
+            <Sparkles className="w-3.5 h-3.5 text-[#006673]" />
+            <span>Auto-Synced AI Chapter Exam</span>
           </div>
-          <h3 className="font-display text-2xl font-bold text-white">
+          <h3 className="font-display text-2xl font-bold text-[#171C1E]">
             Gemini Interactive Exam: {chapter.title}
           </h3>
-          <p className="text-sm text-slate-400 max-w-2xl leading-relaxed">
+          <p className="text-sm text-[#3D494B] max-w-2xl leading-relaxed">
             Mixes multiple-choice cards, fill-in-the-blank challenges, and open-ended explanations graded in real time—with smart follow-up hints if you get stuck.
           </p>
         </div>
@@ -188,19 +189,21 @@ export function ExamArena({ chapter, onExamCompleted }: ExamArenaProps) {
                 onClick={() => setDifficulty(d.level)}
                 className={`text-left p-4 rounded-xl border transition-all cursor-pointer ${
                   active
-                    ? 'bg-[#151E32] border-[#00F5D4]/70'
-                    : 'bg-[#090D16] border-slate-800 hover:border-slate-700'
+                    ? 'bg-[#D2F7FF]/55 border-[#006673] shadow-sm'
+                    : 'bg-[#F0F4F5] border-[#BDC9CB] hover:border-[#006673]'
                 }`}
               >
-                <p className="font-display text-sm font-semibold text-white">{d.level}</p>
-                <p className="text-xs text-slate-400 mt-1">{d.subtitle}</p>
+                <span className={`inline-block px-2.5 py-0.5 rounded-full text-[11px] font-semibold mb-2 ${d.badgeBg} ${d.badgeText}`}>
+                  {d.level}
+                </span>
+                <p className="text-xs text-[#3D494B]">{d.subtitle}</p>
               </button>
             );
           })}
         </div>
 
         {error && (
-          <p role="alert" className="text-xs text-rose-300 bg-rose-950/50 border border-rose-500/30 rounded-xl px-4 py-3">
+          <p role="alert" className="text-xs font-medium text-[#5B190E] bg-[#FFDAD3] border border-[#D5563E]/30 rounded-xl px-4 py-3">
             {error}
           </p>
         )}
@@ -209,7 +212,7 @@ export function ExamArena({ chapter, onExamCompleted }: ExamArenaProps) {
           type="button"
           onClick={startExam}
           disabled={loading}
-          className="px-6 py-3 rounded-xl bg-[#00F5D4] text-[#090D16] font-semibold text-sm hover:bg-[#22ffe0] transition-colors flex items-center gap-2 disabled:opacity-60 cursor-pointer"
+          className="px-6 py-3 rounded-[14px] bg-[#006673] text-white font-semibold text-sm hover:bg-[#005762] transition-colors flex items-center gap-2 disabled:opacity-60 cursor-pointer"
         >
           <Sparkles className="w-4 h-4" />
           <span>{loading ? 'Generating Exam Questions...' : `Launch ${difficulty} Exam`}</span>
@@ -226,25 +229,25 @@ export function ExamArena({ chapter, onExamCompleted }: ExamArenaProps) {
         animate={{ opacity: 1, y: 0 }}
         className="bento-surface rounded-2xl p-6 sm:p-8 space-y-6"
       >
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-5 border-b border-slate-800">
-          <div className="space-y-1">
-            <div className="flex items-center gap-2 text-xs font-medium text-[#FFBE0B]">
-              <Trophy className="w-4 h-4" />
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-5 border-b border-[#BDC9CB]">
+          <div className="space-y-1.5">
+            <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#D2F7FF] text-[#001F24] text-xs font-semibold">
+              <Trophy className="w-3.5 h-3.5 text-[#006673]" />
               <span>Exam Saved to Gradebook · {difficulty}</span>
             </div>
-            <h3 className="font-display text-2xl font-bold text-white">
+            <h3 className="font-display text-2xl font-bold text-[#171C1E]">
               Final Score: <AnimatedCounter value={totalScore} /> / {totalMax} ({pct}%)
             </h3>
           </div>
 
           <div className="flex items-center gap-3">
-            <div className="px-4 py-2.5 rounded-xl bg-[#FFBE0B]/12 border border-[#FFBE0B]/35 text-[#FFBE0B] font-mono text-sm font-semibold tabular-nums">
+            <div className="px-4 py-2 rounded-full bg-[#FFF56C] border border-[#BDC9CB] text-[#353200] font-mono text-sm font-semibold tabular-nums">
               +<AnimatedCounter value={xpAwarded} suffix=" XP" />
             </div>
             <button
               type="button"
               onClick={() => setPhase('lobby')}
-              className="px-4 py-2.5 rounded-xl border border-slate-700 text-xs font-medium text-slate-200 hover:border-[#00F5D4] hover:text-[#00F5D4] cursor-pointer"
+              className="px-4 py-2.5 rounded-xl bg-[#F0F4F5] border border-[#BDC9CB] text-xs font-semibold text-[#171C1E] hover:border-[#006673] hover:text-[#006673] cursor-pointer"
             >
               Take Another Exam
             </button>
@@ -252,30 +255,32 @@ export function ExamArena({ chapter, onExamCompleted }: ExamArenaProps) {
         </div>
 
         <div className="space-y-3">
-          <h4 className="font-display text-sm font-semibold text-slate-200">
+          <h4 className="font-display text-sm font-bold text-[#171C1E]">
             Question-by-Question Breakdown
           </h4>
           {transcript.map((item, idx) => (
             <div
               key={item.question_id}
-              className="p-4 rounded-xl bg-[#090D16] border border-slate-800 space-y-1.5"
+              className="p-4 rounded-xl bg-[#F0F4F5] border border-[#BDC9CB] space-y-1.5"
             >
               <div className="flex items-start justify-between gap-3">
-                <p className="text-xs font-medium text-white">
+                <p className="text-xs font-semibold text-[#171C1E]">
                   {idx + 1}. {item.prompt}
                 </p>
                 <span
-                  className={`font-mono text-xs tabular-nums shrink-0 ${
-                    item.is_correct ? 'text-[#00F5D4]' : 'text-[#FFBE0B]'
+                  className={`font-mono text-xs font-semibold tabular-nums shrink-0 px-2 py-0.5 rounded-full ${
+                    item.is_correct
+                      ? 'bg-[#D2F7FF] text-[#006673]'
+                      : 'bg-[#FFDAD3] text-[#5B190E]'
                   }`}
                 >
                   {item.marks_awarded}/{item.max_marks}
                 </span>
               </div>
-              <p className="text-xs text-slate-400">
-                Your answer: <span className="text-slate-200">{item.second_attempt || item.student_answer}</span>
+              <p className="text-xs text-[#3D494B]">
+                Your answer: <span className="font-medium text-[#171C1E]">{item.second_attempt || item.student_answer}</span>
               </p>
-              <p className="text-xs text-slate-300">{item.feedback}</p>
+              <p className="text-xs text-[#3D494B]">{item.feedback}</p>
             </div>
           ))}
         </div>
@@ -285,28 +290,33 @@ export function ExamArena({ chapter, onExamCompleted }: ExamArenaProps) {
 
   return (
     <div className="bento-surface rounded-2xl p-6 sm:p-8 space-y-5">
-      {/* Progress bar */}
-      <div className="flex items-center justify-between text-xs text-slate-400">
-        <span>
-          Question <strong className="font-mono text-white">{currentIdx + 1}</strong> of{' '}
-          <strong className="font-mono text-white">{questions.length}</strong> · {difficulty}
-        </span>
-        <span className="font-mono text-[#00F5D4] tabular-nums">
-          Score so far: {totalScore} pts
+      {/* Auto-Synced Exam Header Pills (matches Teen Edition reference) */}
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="flex items-center gap-2">
+          <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#D2F7FF] text-[#001F24] text-xs font-medium">
+            <CloudCheck className="w-3.5 h-3.5 text-[#006673]" />
+            <span>Auto-Synced · {difficulty}</span>
+          </span>
+          <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#FFF56C] text-[#353200] font-mono text-xs font-semibold tabular-nums">
+            {totalScore} pts
+          </span>
+        </div>
+        <span className="text-xs font-semibold text-[#3D494B] tabular-nums">
+          {currentIdx + 1} / {questions.length} Question
         </span>
       </div>
 
-      <div className="w-full h-1.5 rounded-full bg-[#090D16] overflow-hidden">
+      <div className="w-full h-2 rounded-full bg-[#EAEFF0] overflow-hidden">
         <div
-          className="h-full bg-[#00F5D4] transition-all duration-300"
+          className="h-full bg-[#006673] transition-all duration-300"
           style={{ width: `${((currentIdx + (lastGraded ? 1 : 0)) / Math.max(1, questions.length)) * 100}%` }}
         />
       </div>
 
       {currentQuestion && (
-        <div className="space-y-4">
+        <div className="p-5 rounded-[20px] bg-[#F6FAFB] border border-[#BDC9CB] space-y-4">
           <div className="space-y-1">
-            <p className="text-xs text-[#9D4EDD] font-medium">
+            <p className="text-xs text-[#5B190E] font-semibold">
               {currentQuestion.type === 'mcq'
                 ? 'Multiple Choice'
                 : currentQuestion.type === 'fill_blank'
@@ -314,18 +324,18 @@ export function ExamArena({ chapter, onExamCompleted }: ExamArenaProps) {
                   : 'Short Written Explanation'}{' '}
               · {currentQuestion.max_marks} marks
             </p>
-            <h3 className="font-display text-lg font-semibold text-white leading-snug">
+            <h3 className="font-display text-lg font-bold text-[#171C1E] leading-snug">
               {currentQuestion.prompt}
             </h3>
           </div>
 
           {pendingHint && !lastGraded && (
-            <div className="p-4 rounded-xl bg-[#7B2CBF]/15 border border-[#9D4EDD]/40 space-y-1.5">
-              <div className="flex items-center gap-1.5 text-xs font-semibold text-[#d8b4fe]">
+            <div className="p-4 rounded-xl bg-[#FFF56C]/80 border border-[#BDC9CB] space-y-1.5">
+              <div className="flex items-center gap-1.5 text-xs font-semibold text-[#353200]">
                 <HelpCircle className="w-4 h-4" />
                 <span>Coach Hint — Give it one more shot!</span>
               </div>
-              <p className="text-xs text-slate-200 leading-relaxed">{pendingHint}</p>
+              <p className="text-xs text-[#353200] leading-relaxed">{pendingHint}</p>
             </div>
           )}
 
@@ -342,8 +352,8 @@ export function ExamArena({ chapter, onExamCompleted }: ExamArenaProps) {
                         onClick={() => setAnswerDraft(opt)}
                         className={`text-left p-3.5 rounded-xl border text-sm transition-colors cursor-pointer ${
                           selected
-                            ? 'bg-[#00F5D4]/15 border-[#00F5D4] text-white font-medium'
-                            : 'bg-[#090D16] border-slate-800 text-slate-300 hover:border-slate-700'
+                            ? 'bg-[#D2F7FF] border-[#006673] text-[#001F24] font-semibold'
+                            : 'bg-white border-[#BDC9CB] text-[#171C1E] hover:border-[#006673]'
                         }`}
                       >
                         {opt}
@@ -359,7 +369,7 @@ export function ExamArena({ chapter, onExamCompleted }: ExamArenaProps) {
                   value={answerDraft}
                   onChange={(e) => setAnswerDraft(e.target.value)}
                   placeholder="Type your concise answer..."
-                  className="w-full rounded-xl bg-[#090D16] border border-slate-700 px-4 py-3 text-sm text-white placeholder:text-slate-500 focus:outline-none focus:border-[#00F5D4]"
+                  className="w-full rounded-[14px] bg-white border border-[#BDC9CB] px-4 py-3 text-sm text-[#171C1E] placeholder:text-[#6D797C] focus:outline-none focus:border-[#006673] focus:ring-2 focus:ring-[#006673]/20"
                 />
               ) : (
                 <textarea
@@ -369,12 +379,12 @@ export function ExamArena({ chapter, onExamCompleted }: ExamArenaProps) {
                   value={answerDraft}
                   onChange={(e) => setAnswerDraft(e.target.value)}
                   placeholder="Explain your reasoning in 1–3 clear sentences..."
-                  className="w-full rounded-xl bg-[#090D16] border border-slate-700 p-4 text-sm text-white placeholder:text-slate-500 focus:outline-none focus:border-[#00F5D4]"
+                  className="w-full rounded-[14px] bg-white border border-[#BDC9CB] p-4 text-sm text-[#171C1E] placeholder:text-[#6D797C] focus:outline-none focus:border-[#006673] focus:ring-2 focus:ring-[#006673]/20"
                 />
               )}
 
               {error && (
-                <p role="alert" className="text-xs text-rose-300">
+                <p role="alert" className="text-xs font-medium text-[#5B190E]">
                   {error}
                 </p>
               )}
@@ -382,7 +392,7 @@ export function ExamArena({ chapter, onExamCompleted }: ExamArenaProps) {
               <button
                 type="submit"
                 disabled={loading || !answerDraft.trim()}
-                className="px-5 py-2.5 rounded-xl bg-[#00F5D4] text-[#090D16] font-semibold text-xs hover:bg-[#22ffe0] transition-colors flex items-center gap-2 disabled:opacity-50 cursor-pointer"
+                className="px-5 py-2.5 rounded-[14px] bg-[#006673] text-white font-semibold text-xs hover:bg-[#005762] transition-colors flex items-center gap-2 disabled:opacity-50 cursor-pointer"
               >
                 <Send className="w-3.5 h-3.5" />
                 <span>{loading ? 'Gemini is Grading...' : 'Submit Answer'}</span>
@@ -397,14 +407,14 @@ export function ExamArena({ chapter, onExamCompleted }: ExamArenaProps) {
               <div
                 className={`p-4 rounded-xl border space-y-1.5 ${
                   lastGraded.is_correct
-                    ? 'bg-emerald-950/35 border-emerald-500/35'
-                    : 'bg-amber-950/35 border-amber-500/35'
+                    ? 'bg-[#D2F7FF]/65 border-[#006673]/40'
+                    : 'bg-[#FFDAD3]/75 border-[#D5563E]/40'
                 }`}
               >
                 <div className="flex items-center justify-between text-xs font-semibold">
                   <span
                     className={`flex items-center gap-1.5 ${
-                      lastGraded.is_correct ? 'text-emerald-300' : 'text-[#FFBE0B]'
+                      lastGraded.is_correct ? 'text-[#006673]' : 'text-[#5B190E]'
                     }`}
                   >
                     {lastGraded.is_correct ? (
@@ -414,18 +424,18 @@ export function ExamArena({ chapter, onExamCompleted }: ExamArenaProps) {
                     )}
                     <span>{lastGraded.is_correct ? 'Nice work!' : 'Good effort!'}</span>
                   </span>
-                  <span className="font-mono tabular-nums text-white">
+                  <span className="font-mono tabular-nums text-[#171C1E]">
                     +{lastGraded.marks_awarded} / {lastGraded.max_marks} marks
                   </span>
                 </div>
-                <p className="text-xs text-slate-200 leading-relaxed">{lastGraded.feedback}</p>
+                <p className="text-xs text-[#171C1E] leading-relaxed">{lastGraded.feedback}</p>
               </div>
 
               <button
                 type="button"
                 onClick={handleNextOrFinish}
                 disabled={loading}
-                className="px-5 py-2.5 rounded-xl bg-[#00F5D4] text-[#090D16] font-semibold text-xs hover:bg-[#22ffe0] transition-colors flex items-center gap-2 cursor-pointer"
+                className="px-5 py-2.5 rounded-[14px] bg-[#006673] text-white font-semibold text-xs hover:bg-[#005762] transition-colors flex items-center gap-2 cursor-pointer"
               >
                 <Award className="w-4 h-4" />
                 <span>

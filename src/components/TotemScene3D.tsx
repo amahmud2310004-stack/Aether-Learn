@@ -236,7 +236,7 @@ export function TotemScene3D({
     container.appendChild(renderer.domElement);
 
     const scene = new THREE.Scene();
-    scene.fog = new THREE.FogExp2(0x090d16, 0.045);
+    scene.fog = new THREE.FogExp2(0xeaf4f7, 0.032);
 
     // Mandatory RoomEnvironment reflections so metallic totems gleam realistically
     const pmrem = new THREE.PMREMGenerator(renderer);
@@ -248,18 +248,18 @@ export function TotemScene3D({
     camera.position.set(0, 0.55, subjects.length > 3 ? 8.2 : 6.8);
     camera.lookAt(0, 0, 0);
 
-    // Warm/cool 3-point studio lighting rig
-    const hemi = new THREE.HemisphereLight(0x8ecae6, 0x0b1020, 0.85);
-    const keyLight = new THREE.DirectionalLight(0xfff4e0, 1.9);
+    // Warm/cool 3-point sunlit studio lighting rig
+    const hemi = new THREE.HemisphereLight(0xffffff, 0xc9e5ec, 1.15);
+    const keyLight = new THREE.DirectionalLight(0xfff6e5, 1.9);
     keyLight.position.set(5, 7, 6);
-    const rimLight = new THREE.DirectionalLight(0x00f5d4, 1.15);
+    const rimLight = new THREE.DirectionalLight(0x006673, 1.1);
     rimLight.position.set(-6, 3, -5);
     scene.add(hemi, keyLight, rimLight);
 
-    // Subtle procedural starfield via InstancedMesh (1 draw call)
+    // Subtle procedural floating geometric particles via InstancedMesh (1 draw call)
     const starCount = 48;
     const starGeo = new THREE.OctahedronGeometry(0.032, 0);
-    const starMat = new THREE.MeshBasicMaterial({ color: 0x64748b });
+    const starMat = new THREE.MeshBasicMaterial({ color: 0x006673, transparent: true, opacity: 0.35 });
     const stars = new THREE.InstancedMesh(starGeo, starMat, starCount);
     const dummy = new THREE.Object3D();
     for (let i = 0; i < starCount; i++) {
@@ -483,19 +483,15 @@ export function TotemScene3D({
     return (
       <div
         data-testid="totem-scene-empty"
-        className={`relative overflow-hidden rounded-2xl border border-slate-800/90 bg-[#080C15] p-6 flex flex-col items-center justify-center gap-2 text-center ${className}`}
-        style={{
-          backgroundImage:
-            'radial-gradient(circle at 50% 40%, rgba(0, 245, 212, 0.12), transparent 62%), radial-gradient(circle at 20% 80%, rgba(123, 44, 191, 0.12), transparent 55%)',
-        }}
+        className={`relative overflow-hidden rounded-2xl border border-[#BDC9CB] bg-gradient-to-br from-[#D2F7FF]/60 via-white to-[#FFF56C]/30 p-6 flex flex-col items-center justify-center gap-2 text-center shadow-[0_10px_30px_-14px_rgba(0,31,36,0.12)] ${className}`}
       >
-        <div className="w-11 h-11 rounded-2xl border border-cyan-400/25 bg-cyan-400/10 flex items-center justify-center mb-1">
-          <div className="w-4 h-4 rotate-45 rounded-sm border-2 border-cyan-300/80 shadow-[0_0_16px_rgba(0,245,212,0.5)]" />
+        <div className="w-12 h-12 rounded-2xl border border-[#BDC9CB] bg-[#D2F7FF] flex items-center justify-center mb-1">
+          <div className="w-4 h-4 rotate-45 rounded-sm border-2 border-[#006673]" />
         </div>
-        <p className="font-display text-sm sm:text-base font-semibold text-white">
+        <p className="font-display text-base font-bold text-[#171C1E]">
           3D Subject Space Ready
         </p>
-        <p className="text-xs text-slate-400 max-w-md">
+        <p className="text-xs text-[#3D494B] max-w-md leading-relaxed">
           {emptyMessage ??
             (onSelectSubject
               ? 'Subjects assigned by your tutor will appear here as interactive 3D totems.'
@@ -511,10 +507,10 @@ export function TotemScene3D({
         data-testid="totem-scene-fallback"
         className={`relative rounded-2xl bento-surface p-6 flex flex-col items-center justify-center gap-3 text-center ${className}`}
       >
-        <p className="font-display text-base font-semibold text-white">
+        <p className="font-display text-base font-bold text-[#171C1E]">
           Interactive Subject Constellation
         </p>
-        <p className="text-xs text-slate-400 max-w-md">
+        <p className="text-xs text-[#3D494B] max-w-md">
           Select any subject card below to jump straight into chapters, interactive labs, and exams.
         </p>
       </div>
@@ -524,14 +520,14 @@ export function TotemScene3D({
   return (
     <div
       data-testid="totem-scene-3d"
-      className={`relative overflow-hidden rounded-2xl border border-slate-800/90 bg-[#080C15] ${className}`}
+      className={`relative overflow-hidden rounded-2xl border border-[#BDC9CB] bg-gradient-to-br from-[#D2F7FF]/55 via-[#F6FAFB] to-[#FFF56C]/25 shadow-[0_10px_30px_-14px_rgba(0,31,36,0.12)] ${className}`}
     >
       {/* Dedicated empty mount node for Three.js WebGL canvas */}
       <div ref={mountRef} className="w-full h-full" />
 
-      {/* Minimal non-occluding bottom caption (solid rgba, zero backdrop-blur over WebGL) */}
+      {/* Minimal non-occluding bottom caption */}
       <div className="pointer-events-none absolute inset-x-0 bottom-3 flex items-center justify-between px-4">
-        <span className="text-xs text-slate-400 bg-[#090D16]/90 px-3 py-1.5 rounded-lg border border-slate-800/90">
+        <span className="text-xs font-medium text-[#171C1E] bg-white/95 px-3.5 py-1.5 rounded-full border border-[#BDC9CB] shadow-sm">
           {hoveredTitle
             ? `Click to enter ${hoveredTitle}`
             : onSelectSubject

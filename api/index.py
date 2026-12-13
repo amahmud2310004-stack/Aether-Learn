@@ -73,7 +73,6 @@ def _resolve_jwt_secret() -> str:
 JWT_SECRET = _resolve_jwt_secret()
 AUTH_COOKIE = "aetherlearn_session"
 GEMINI_MODEL = os.getenv("GEMINI_MODEL", "gemini-4-hydrogen").strip() or "gemini-4-hydrogen"
-GEMINI_FALLBACK_MODEL = "gemini-2.5-flash"
 
 db = SQLAlchemy(app)
 _bootstrapped = False
@@ -1771,6 +1770,9 @@ def _get_genai_client() -> genai.Client:
     return genai.Client(api_key=api_key)
 
 
+GEMINI_BACKUP_MODELS = ("gemini-2.5-flash", "gemini-2.5-flash-lite", "gemini-3.5-flash-lite")
+
+
 def _generate_with_gemini(prompt: str, json_mode: bool = False) -> str:
     client = _get_genai_client()
     config = (
@@ -1779,25 +1781,46 @@ def _generate_with_gemini(prompt: str, json_mode: bool = False) -> str:
         else None
     )
     models_to_try = [GEMINI_MODEL]
-    if GEMINI_FALLBACK_MODEL not in models_to_try:
-        models_to_try.append(GEMINI_FALLBACK_MODEL)
+    for backup in GEMINI_BACKUP_MODELS:
+        if backup not in models_to_try:
+            models_to_try.append(backup)
 
     last_err: Exception | None = None
-    for idx, model_name in enumerate(models_to_try):
-        try:
-            resp = client.models.generate_content(
-                model=model_name,
-                contents=prompt,
-                config=config,
-            )
-            return (resp.text or "").strip()
-        except Exception as err:
-            last_err = err
-            msg_upper = str(err).upper()
-            # Only fall back to the next model alias when the first model ID is NOT_FOUND on the user's external API key
-            if idx == 0 and ("404" in msg_upper or "NOT_FOUND" in msg_upper or "NOT FOUND" in msg_upper):
-                continue
-            raise
+    for model_name in models_to_try:
+        # Up to 3 attempts per model with short exponential backoff on transient 503/high-demand spikes
+        for attempt in range(3):
+            try:
+                resp = client.models.generate_content(
+                    model=model_name,
+                    contents=prompt,
+                    config=config,
+                )
+                return (resp.text or "").strip()
+            except Exception as err:
+                last_err = err
+                msg_upper = str(err).upper()
+                is_not_found = (
+                    "404" in msg_upper or "NOT_FOUND" in msg_upper or "NOT FOUND" in msg_upper
+                )
+                is_transient = (
+                    "503" in msg_upper
+                    or "UNAVAILABLE" in msg_upper
+                    or "OVERLOADED" in msg_upper
+                    or "HIGH DEMAND" in msg_upper
+                    or "DEADLINE_EXCEEDED" in msg_upper
+                    or "500" in msg_upper
+                )
+                if is_not_found:
+                    # Try next compatible model immediately
+                    break
+                if is_transient:
+                    if attempt < 2:
+                        time.sleep(1.2 * (attempt + 1))
+                        continue
+                    # Exhausted retries on this overloaded model; fail over to next backup model
+                    break
+                # Non-retryable error (e.g. invalid API key, bad request)
+                raise
     if last_err:
         raise last_err
     return ""
@@ -1816,6 +1839,10 @@ def _format_gemini_error(err: Exception) -> tuple[dict[str, str], int]:
         return {
             "error": "Gemini API quota limit reached for this key. Wait a moment or check your billing/quota in Google AI Studio."
         }, 429
+    if "503" in upper or "UNAVAILABLE" in upper or "HIGH DEMAND" in upper or "OVERLOADED" in upper:
+        return {
+            "error": "Google's Gemini servers are experiencing a brief high-demand spike right now. Please wait a few seconds and click again."
+        }, 503
     return {"error": f"Gemini AI error: {raw[:260]}"}, 502
 
 

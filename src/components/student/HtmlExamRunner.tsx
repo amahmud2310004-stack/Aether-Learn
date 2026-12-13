@@ -91,17 +91,19 @@ export function HtmlExamRunner({ chapter, onScoreSynced }: HtmlExamRunnerProps) 
     <div
       className={
         expanded
-          ? 'fixed inset-0 z-50 bg-[#090D16] flex flex-col p-3 sm:p-5 gap-3'
+          ? 'fixed inset-0 z-50 bg-[#F6FAFB] flex flex-col p-3 sm:p-5 gap-3'
           : 'bento-surface rounded-2xl overflow-hidden flex flex-col'
       }
     >
       {/* Live Auto-Sync Header Bar */}
-      <div className="px-4 sm:px-5 py-3 border-b border-slate-800 bg-[#0D1424] flex flex-wrap items-center justify-between gap-3">
+      <div className="px-4 sm:px-5 py-3 border-b border-[#BDC9CB] bg-white flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-2.5 min-w-0">
-          <Sparkles className="w-4 h-4 text-[#00F5D4] shrink-0" />
+          <span className="inline-flex items-center justify-center w-8 h-8 rounded-[10px] bg-[#D2F7FF] text-[#006673] shrink-0">
+            <Sparkles className="w-4 h-4" />
+          </span>
           <div className="min-w-0">
-            <h2 className="font-display text-sm font-semibold text-white truncate">{examTitle}</h2>
-            <p className="text-[11px] text-slate-400">
+            <h2 className="font-display text-sm font-bold text-[#171C1E] truncate">{examTitle}</h2>
+            <p className="text-[11px] text-[#3D494B]">
               {syncState === 'synced' && latestScore
                 ? `Auto-synced to your dashboard at ${lastSyncedAt}`
                 : syncState === 'syncing'
@@ -117,10 +119,10 @@ export function HtmlExamRunner({ chapter, onScoreSynced }: HtmlExamRunnerProps) 
           {latestScore && (
             <div
               data-testid="html-exam-synced-badge"
-              className="px-3 py-1.5 rounded-xl bg-[#090D16] border border-emerald-500/35 flex items-center gap-2 text-xs"
+              className="px-3 py-1.5 rounded-full bg-[#D2F7FF] border border-[#006673]/30 flex items-center gap-2 text-xs"
             >
-              <CheckCircle2 className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
-              <span className="font-mono font-semibold text-white tabular-nums">
+              <CheckCircle2 className="w-3.5 h-3.5 text-[#006673] shrink-0" />
+              <span className="font-mono font-semibold text-[#001F24] tabular-nums">
                 {latestScore.score}/{latestScore.total_marks} ({latestScore.accuracy_pct}%)
               </span>
             </div>
@@ -129,7 +131,7 @@ export function HtmlExamRunner({ chapter, onScoreSynced }: HtmlExamRunnerProps) 
           <button
             type="button"
             onClick={() => setExpanded((v) => !v)}
-            className="px-3 py-1.5 rounded-xl border border-slate-700/80 text-xs text-slate-200 hover:border-[#00F5D4] hover:text-[#00F5D4] flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
+            className="px-3 py-1.5 rounded-xl bg-[#F0F4F5] border border-[#BDC9CB] text-xs font-semibold text-[#171C1E] hover:border-[#006673] hover:text-[#006673] flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
           >
             {expanded ? (
               <>
@@ -153,7 +155,7 @@ export function HtmlExamRunner({ chapter, onScoreSynced }: HtmlExamRunnerProps) 
         title={examTitle}
         sandbox="allow-scripts"
         srcDoc={bridgedSrcDoc}
-        className={`w-full border-0 bg-white ${expanded ? 'flex-1 rounded-xl' : 'h-[680px]'}`}
+        className={`w-full border-0 bg-white ${expanded ? 'flex-1 rounded-xl border border-[#BDC9CB]' : 'h-[680px]'}`}
       />
     </div>
   );

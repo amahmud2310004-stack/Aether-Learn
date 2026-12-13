@@ -16,7 +16,7 @@ function renderInline(text: string): React.ReactNode[] {
     const token = match[0];
     if (token.startsWith('**') && token.endsWith('**')) {
       nodes.push(
-        <strong key={key++} className="font-semibold text-white">
+        <strong key={key++} className="font-semibold text-[#171C1E]">
           {renderInline(token.slice(2, -2))}
         </strong>,
       );
@@ -24,14 +24,14 @@ function renderInline(text: string): React.ReactNode[] {
       nodes.push(
         <code
           key={key++}
-          className="font-mono text-[0.86em] px-1.5 py-0.5 rounded bg-slate-800/90 text-[#00F5D4] border border-slate-700/70"
+          className="font-mono text-[0.86em] px-1.5 py-0.5 rounded bg-[#D2F7FF] text-[#001F24] border border-[#BDC9CB]"
         >
           {token.slice(1, -1)}
         </code>,
       );
     } else if (token.startsWith('*') && token.endsWith('*')) {
       nodes.push(
-        <em key={key++} className="italic text-slate-200">
+        <em key={key++} className="italic text-[#3D494B]">
           {renderInline(token.slice(1, -1))}
         </em>,
       );
@@ -80,7 +80,7 @@ export function SafeMarkdown({ content }: { content: string }) {
       elements.push(
         <pre
           key={blockKey++}
-          className="my-5 p-4 rounded-xl bg-[#070B13] border border-slate-800 overflow-x-auto font-mono text-xs leading-relaxed text-[#00F5D4]"
+          className="my-5 p-4 rounded-xl bg-[#001F24] border border-[#BDC9CB] overflow-x-auto font-mono text-xs leading-relaxed text-[#D2F7FF]"
         >
           <code>{codeLines.join('\n')}</code>
         </pre>,
@@ -90,7 +90,7 @@ export function SafeMarkdown({ content }: { content: string }) {
 
     // Horizontal rule
     if (/^---+$/.test(line.trim())) {
-      elements.push(<hr key={blockKey++} className="my-6 border-slate-800/90" />);
+      elements.push(<hr key={blockKey++} className="my-6 border-[#BDC9CB]" />);
       i++;
       continue;
     }
@@ -111,23 +111,23 @@ export function SafeMarkdown({ content }: { content: string }) {
       elements.push(
         <div
           key={blockKey++}
-          className="my-5 overflow-x-auto rounded-xl border border-slate-800/90 bg-[#070B13]/80"
+          className="my-5 overflow-x-auto rounded-xl border border-[#BDC9CB] bg-white"
         >
           <table className="w-full text-left border-collapse text-xs sm:text-sm">
             <thead>
-              <tr className="border-b border-slate-800 bg-[#0E1626]">
+              <tr className="border-b border-[#BDC9CB] bg-[#F0F4F5]">
                 {headers.map((h, idx) => (
-                  <th key={idx} className="px-3.5 py-2.5 font-semibold text-white">
+                  <th key={idx} className="px-3.5 py-2.5 font-semibold text-[#171C1E]">
                     {renderInline(h)}
                   </th>
                 ))}
               </tr>
             </thead>
-            <tbody className="divide-y divide-slate-800/70">
+            <tbody className="divide-y divide-[#EAEFF0]">
               {rows.map((r, rIdx) => (
-                <tr key={rIdx} className="hover:bg-slate-800/20">
+                <tr key={rIdx} className="hover:bg-[#F6FAFB]">
                   {headers.map((_, cIdx) => (
-                    <td key={cIdx} className="px-3.5 py-2.5 text-slate-300 align-top">
+                    <td key={cIdx} className="px-3.5 py-2.5 text-[#3D494B] align-top">
                       {renderInline(r[cIdx] ?? '')}
                     </td>
                   ))}
@@ -145,7 +145,7 @@ export function SafeMarkdown({ content }: { content: string }) {
       elements.push(
         <h4
           key={blockKey++}
-          className="font-display text-base font-semibold text-slate-100 mt-6 mb-2"
+          className="font-display text-base font-semibold text-[#171C1E] mt-6 mb-2"
         >
           {renderInline(line.slice(4))}
         </h4>,
@@ -157,7 +157,7 @@ export function SafeMarkdown({ content }: { content: string }) {
       elements.push(
         <h3
           key={blockKey++}
-          className="font-display text-lg font-semibold text-white mt-7 mb-3 pb-2 border-b border-slate-800/80"
+          className="font-display text-lg font-semibold text-[#171C1E] mt-7 mb-3 pb-2 border-b border-[#EAEFF0]"
         >
           {renderInline(line.slice(3))}
         </h3>,
@@ -169,7 +169,7 @@ export function SafeMarkdown({ content }: { content: string }) {
       elements.push(
         <h2
           key={blockKey++}
-          className="font-display text-2xl font-bold tracking-tight text-white mt-2 mb-4"
+          className="font-display text-2xl font-bold tracking-tight text-[#171C1E] mt-2 mb-4"
         >
           {renderInline(line.slice(2))}
         </h2>,
@@ -178,7 +178,7 @@ export function SafeMarkdown({ content }: { content: string }) {
       continue;
     }
 
-    // Blockquote / key takeaway
+    // Blockquote / key concept highlight (matches Teen Edition reference card!)
     if (line.startsWith('> ')) {
       const quoteLines: string[] = [];
       while (i < lines.length && lines[i].startsWith('> ')) {
@@ -188,7 +188,7 @@ export function SafeMarkdown({ content }: { content: string }) {
       elements.push(
         <blockquote
           key={blockKey++}
-          className="my-5 px-4 py-3.5 rounded-xl bg-[#0D1628] border-l-2 border-[#00F5D4] text-sm text-slate-200 leading-relaxed"
+          className="my-5 px-4 py-3.5 rounded-xl bg-[#FFF56C]/55 border border-[#BDC9CB] text-sm text-[#171C1E] leading-relaxed"
         >
           {renderInline(quoteLines.join(' '))}
         </blockquote>,
@@ -204,9 +204,9 @@ export function SafeMarkdown({ content }: { content: string }) {
         i++;
       }
       elements.push(
-        <ul key={blockKey++} className="my-3.5 space-y-2 pl-5 list-disc marker:text-[#00F5D4]">
+        <ul key={blockKey++} className="my-3.5 space-y-2 pl-5 list-disc marker:text-[#006673]">
           {items.map((item, idx) => (
-            <li key={idx} className="text-[15px] text-slate-300 leading-7">
+            <li key={idx} className="text-[15px] text-[#3D494B] leading-7">
               {renderInline(item)}
             </li>
           ))}
@@ -225,10 +225,10 @@ export function SafeMarkdown({ content }: { content: string }) {
       elements.push(
         <ol
           key={blockKey++}
-          className="my-3.5 space-y-2 pl-5 list-decimal marker:text-[#FFBE0B] marker:font-mono"
+          className="my-3.5 space-y-2 pl-5 list-decimal marker:text-[#D5563E] marker:font-mono"
         >
           {items.map((item, idx) => (
-            <li key={idx} className="text-[15px] text-slate-300 leading-7">
+            <li key={idx} className="text-[15px] text-[#3D494B] leading-7">
               {renderInline(item)}
             </li>
           ))}
@@ -245,7 +245,7 @@ export function SafeMarkdown({ content }: { content: string }) {
 
     // Regular paragraph
     elements.push(
-      <p key={blockKey++} className="my-3 text-[15px] text-slate-300 leading-7">
+      <p key={blockKey++} className="my-3 text-[15px] text-[#3D494B] leading-7">
         {renderInline(line)}
       </p>,
     );
@@ -272,37 +272,33 @@ export function NoteBlogArticle({
 
   return (
     <article className="space-y-5">
-      <header className="pb-4 border-b border-slate-800/80 space-y-2.5">
-        <div className="flex flex-wrap items-center gap-3 text-xs text-slate-400">
-          <span className="inline-flex items-center gap-1.5 text-[#00F5D4] font-medium">
+      <header className="pb-4 border-b border-[#BDC9CB] space-y-2.5">
+        <div className="flex flex-wrap items-center gap-2.5 text-xs text-[#3D494B]">
+          <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#FFDAD3] text-[#5B190E] font-medium">
             <BookOpen className="w-3.5 h-3.5" />
-            <span>Chapter {chapterNumber} Study Article</span>
+            <span>Chapter {chapterNumber} Study Reader</span>
           </span>
-          <span aria-hidden="true" className="text-slate-700">·</span>
-          <span className="inline-flex items-center gap-1 font-mono text-[11px]">
-            <Clock className="w-3 h-3" />
+          <span className="inline-flex items-center gap-1 font-mono text-[11px] text-[#3D494B]">
+            <Clock className="w-3 h-3 text-[#006673]" />
             <span>{readMins} min read</span>
           </span>
           {sourceFile && (
-            <>
-              <span aria-hidden="true" className="text-slate-700">·</span>
-              <span className="inline-flex items-center gap-1 text-slate-300">
-                <FileText className="w-3 h-3 text-[#9D4EDD]" />
-                <span className="truncate max-w-[220px]">{sourceFile.file_name}</span>
-              </span>
-            </>
+            <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-[#D2F7FF] text-[#001F24] text-[11px] font-medium">
+              <FileText className="w-3 h-3 text-[#006673]" />
+              <span className="truncate max-w-[220px]">{sourceFile.file_name}</span>
+            </span>
           )}
         </div>
         {!content.trim().startsWith('# ') && (
-          <h2 className="font-display text-2xl font-bold tracking-tight text-white">{title}</h2>
+          <h2 className="font-display text-2xl font-bold tracking-tight text-[#171C1E]">{title}</h2>
         )}
       </header>
 
       {content.trim() ? (
         <SafeMarkdown content={content} />
       ) : (
-        <p className="text-sm text-slate-500 py-4">
-          No study article published yet. Upload a PDF or Word (.docx) note to render it here as a formatted study blog.
+        <p className="text-sm text-[#6D797C] py-4">
+          No study article published yet. Upload a PDF or Word (.docx) note to render it here as a clean study reader.
         </p>
       )}
     </article>

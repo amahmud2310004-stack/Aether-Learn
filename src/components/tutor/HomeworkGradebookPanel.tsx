@@ -134,7 +134,7 @@ export function HomeworkGradebookPanel({
   return (
     <div className="space-y-6">
       {notice && (
-        <p role="status" className="text-xs rounded-xl px-4 py-3 bg-[#00F5D4]/10 border border-[#00F5D4]/30 text-[#00F5D4]">
+        <p role="status" className="text-xs font-medium rounded-xl px-4 py-3 bg-[#D2F7FF] border border-[#006673]/30 text-[#001F24]">
           {notice}
         </p>
       )}
@@ -143,22 +143,22 @@ export function HomeworkGradebookPanel({
         {/* Left: Create Homework Task */}
         <section className="xl:col-span-4 bento-surface rounded-2xl p-6 space-y-4">
           <div>
-            <h2 className="font-display text-lg font-semibold text-white">Assign Homework</h2>
-            <p className="text-xs text-slate-400 mt-0.5">
+            <h2 className="font-display text-lg font-bold text-[#171C1E]">Assign Homework</h2>
+            <p className="text-xs text-[#3D494B] mt-0.5">
               Attach assignments to any chapter; student uploads stream straight to your Drive folder.
             </p>
           </div>
 
           <form onSubmit={handleCreateHomework} className="space-y-3.5">
             <div>
-              <label htmlFor="hw-chapter" className="block text-xs text-slate-300 mb-1">
+              <label htmlFor="hw-chapter" className="block text-xs font-semibold text-[#171C1E] mb-1">
                 Chapter
               </label>
               <select
                 id="hw-chapter"
                 value={chapterId}
                 onChange={(e) => setChapterId(Number(e.target.value))}
-                className="w-full rounded-xl bg-[#090D16] border border-slate-800 px-3 py-2 text-xs text-white focus:outline-none focus:border-[#00F5D4]"
+                className="w-full rounded-[14px] bg-[#F0F4F5] border border-[#BDC9CB] px-3 py-2 text-xs text-[#171C1E] focus:bg-white focus:outline-none focus:border-[#006673]"
               >
                 {chapters.map((ch) => (
                   <option key={ch.id} value={ch.id}>
@@ -169,7 +169,7 @@ export function HomeworkGradebookPanel({
             </div>
 
             <div>
-              <label htmlFor="hw-title" className="block text-xs text-slate-300 mb-1">
+              <label htmlFor="hw-title" className="block text-xs font-semibold text-[#171C1E] mb-1">
                 Task Title
               </label>
               <input
@@ -179,12 +179,12 @@ export function HomeworkGradebookPanel({
                 value={hwTitle}
                 onChange={(e) => setHwTitle(e.target.value)}
                 placeholder="e.g. Free-Body Diagram Problem Set"
-                className="w-full rounded-xl bg-[#090D16] border border-slate-800 px-3 py-2 text-xs text-white placeholder:text-slate-500 focus:outline-none focus:border-[#00F5D4]"
+                className="w-full rounded-[14px] bg-[#F0F4F5] border border-[#BDC9CB] px-3 py-2 text-xs text-[#171C1E] placeholder:text-[#6D797C] focus:bg-white focus:outline-none focus:border-[#006673]"
               />
             </div>
 
             <div>
-              <label htmlFor="hw-inst" className="block text-xs text-slate-300 mb-1">
+              <label htmlFor="hw-inst" className="block text-xs font-semibold text-[#171C1E] mb-1">
                 Instructions
               </label>
               <textarea
@@ -194,13 +194,13 @@ export function HomeworkGradebookPanel({
                 value={hwInstructions}
                 onChange={(e) => setHwInstructions(e.target.value)}
                 placeholder="Explain what students should solve and upload..."
-                className="w-full rounded-xl bg-[#090D16] border border-slate-800 p-3 text-xs text-white placeholder:text-slate-500 focus:outline-none focus:border-[#00F5D4]"
+                className="w-full rounded-[14px] bg-[#F0F4F5] border border-[#BDC9CB] p-3 text-xs text-[#171C1E] placeholder:text-[#6D797C] focus:bg-white focus:outline-none focus:border-[#006673]"
               />
             </div>
 
             <div className="grid grid-cols-2 gap-3">
               <div>
-                <label htmlFor="hw-due" className="block text-xs text-slate-300 mb-1">
+                <label htmlFor="hw-due" className="block text-xs font-semibold text-[#171C1E] mb-1">
                   Due Date
                 </label>
                 <input
@@ -209,11 +209,11 @@ export function HomeworkGradebookPanel({
                   required
                   value={hwDueDate}
                   onChange={(e) => setHwDueDate(e.target.value)}
-                  className="w-full rounded-xl bg-[#090D16] border border-slate-800 px-3 py-2 text-xs font-mono text-white focus:outline-none focus:border-[#00F5D4]"
+                  className="w-full rounded-[14px] bg-[#F0F4F5] border border-[#BDC9CB] px-3 py-2 text-xs font-mono text-[#171C1E] focus:bg-white focus:outline-none focus:border-[#006673]"
                 />
               </div>
               <div>
-                <label htmlFor="hw-marks" className="block text-xs text-slate-300 mb-1">
+                <label htmlFor="hw-marks" className="block text-xs font-semibold text-[#171C1E] mb-1">
                   Max Marks
                 </label>
                 <input
@@ -223,7 +223,7 @@ export function HomeworkGradebookPanel({
                   max={200}
                   value={hwMaxMarks}
                   onChange={(e) => setHwMaxMarks(Number(e.target.value))}
-                  className="w-full rounded-xl bg-[#090D16] border border-slate-800 px-3 py-2 text-xs font-mono text-white focus:outline-none focus:border-[#00F5D4]"
+                  className="w-full rounded-[14px] bg-[#F0F4F5] border border-[#BDC9CB] px-3 py-2 text-xs font-mono text-[#171C1E] focus:bg-white focus:outline-none focus:border-[#006673]"
                 />
               </div>
             </div>
@@ -231,7 +231,7 @@ export function HomeworkGradebookPanel({
             <button
               type="submit"
               disabled={creatingHw || chapters.length === 0}
-              className="w-full py-2.5 px-4 rounded-xl bg-[#00F5D4] text-[#090D16] font-semibold text-xs hover:bg-[#22ffe0] transition-colors flex items-center justify-center gap-1.5 disabled:opacity-50 cursor-pointer"
+              className="w-full py-2.5 px-4 rounded-[14px] bg-[#006673] text-white font-semibold text-xs hover:bg-[#005762] transition-colors flex items-center justify-center gap-1.5 disabled:opacity-50 cursor-pointer"
             >
               <Plus className="w-4 h-4" />
               <span>
@@ -244,13 +244,13 @@ export function HomeworkGradebookPanel({
             </button>
           </form>
 
-          <div className="pt-4 border-t border-slate-800/80 space-y-2">
-            <h3 className="text-xs font-semibold text-slate-300">Active Assignments ({homeworkList.length})</h3>
+          <div className="pt-4 border-t border-[#EAEFF0] space-y-2">
+            <h3 className="text-xs font-semibold text-[#171C1E]">Active Assignments ({homeworkList.length})</h3>
             <ul className="space-y-2 max-h-48 overflow-y-auto">
               {homeworkList.map((hw) => (
-                <li key={hw.id} className="text-xs text-slate-300 flex items-center justify-between gap-2">
-                  <span className="truncate">{hw.title}</span>
-                  <span className="font-mono text-[11px] text-slate-500 shrink-0">
+                <li key={hw.id} className="text-xs text-[#3D494B] flex items-center justify-between gap-2">
+                  <span className="truncate font-medium text-[#171C1E]">{hw.title}</span>
+                  <span className="font-mono text-[11px] text-[#6D797C] shrink-0">
                     Due {hw.due_date}
                   </span>
                 </li>
@@ -265,47 +265,47 @@ export function HomeworkGradebookPanel({
           <section className="bento-surface rounded-2xl p-6 space-y-4">
             <div className="flex items-center justify-between">
               <div>
-                <h2 className="font-display text-lg font-semibold text-white">
+                <h2 className="font-display text-lg font-bold text-[#171C1E]">
                   Homework Submissions
                 </h2>
-                <p className="text-xs text-slate-400 mt-0.5">
+                <p className="text-xs text-[#3D494B] mt-0.5">
                   Download uploaded work and award marks with personalized feedback.
                 </p>
               </div>
-              <span className="font-mono text-xs text-slate-400 tabular-nums">
+              <span className="px-3 py-1 rounded-full bg-[#FFF56C] font-mono text-xs font-semibold text-[#353200] tabular-nums">
                 {submissions.filter((s) => s.marks_awarded === null).length} pending review
               </span>
             </div>
 
             {submissions.length === 0 ? (
-              <p className="text-xs text-slate-500 py-6 text-center">No homework submissions yet.</p>
+              <p className="text-xs text-[#6D797C] py-6 text-center">No homework submissions yet.</p>
             ) : (
-              <div className="divide-y divide-slate-800/80">
+              <div className="divide-y divide-[#EAEFF0]">
                 {submissions.map((sub) => (
                   <div key={sub.id} className="py-4 space-y-3">
                     <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                       <div className="space-y-1 min-w-0">
                         <div className="flex items-center gap-2 flex-wrap">
-                          <FileCheck2 className="w-4 h-4 text-[#00F5D4] shrink-0" />
-                          <span className="text-sm font-semibold text-white">
+                          <FileCheck2 className="w-4 h-4 text-[#006673] shrink-0" />
+                          <span className="text-sm font-semibold text-[#171C1E]">
                             {sub.student_name}
                           </span>
-                          <span aria-hidden="true" className="text-slate-600">·</span>
-                          <span className="text-xs text-slate-300">{sub.homework_title}</span>
+                          <span aria-hidden="true" className="text-[#BDC9CB]">·</span>
+                          <span className="text-xs font-medium text-[#3D494B]">{sub.homework_title}</span>
                         </div>
-                        <p className="text-xs text-slate-400">
+                        <p className="text-xs text-[#3D494B]">
                           {sub.subject_title} · {sub.file_name} · Submitted{' '}
                           {new Date(sub.submitted_at).toLocaleDateString()}
                         </p>
                         {sub.tutor_feedback && (
-                          <p className="text-xs text-slate-300 italic">
+                          <p className="text-xs text-[#3D494B] italic">
                             “{sub.tutor_feedback}”
                           </p>
                         )}
                       </div>
 
                       <div className="flex items-center gap-2 shrink-0">
-                        <span className="font-mono text-xs tabular-nums text-[#FFBE0B] mr-1">
+                        <span className="px-2.5 py-0.5 rounded-full bg-[#FFF56C] font-mono text-xs font-semibold tabular-nums text-[#353200] mr-1">
                           {sub.marks_awarded !== null
                             ? `${sub.marks_awarded} / ${sub.max_marks}`
                             : 'Ungraded'}
@@ -313,7 +313,7 @@ export function HomeworkGradebookPanel({
                         <button
                           type="button"
                           onClick={() => handleDownloadSubmission(sub.drive_file_id, sub.file_name)}
-                          className="px-3 py-1.5 rounded-lg border border-slate-700 text-xs text-slate-200 hover:border-[#00F5D4] hover:text-[#00F5D4] flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
+                          className="px-3 py-1.5 rounded-lg bg-[#F0F4F5] border border-[#BDC9CB] text-xs font-semibold text-[#171C1E] hover:border-[#006673] hover:text-[#006673] flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
                         >
                           <Download className="w-3.5 h-3.5" />
                           <span>Inspect File</span>
@@ -321,7 +321,7 @@ export function HomeworkGradebookPanel({
                         <button
                           type="button"
                           onClick={() => openGradeForm(sub)}
-                          className="px-3 py-1.5 rounded-lg bg-[#00F5D4]/15 border border-[#00F5D4]/40 text-xs font-medium text-[#00F5D4] hover:bg-[#00F5D4]/25 cursor-pointer whitespace-nowrap"
+                          className="px-3 py-1.5 rounded-lg bg-[#D2F7FF] border border-[#006673]/35 text-xs font-semibold text-[#001F24] hover:border-[#006673] cursor-pointer whitespace-nowrap"
                         >
                           {sub.marks_awarded !== null ? 'Edit Grade' : 'Grade'}
                         </button>
@@ -331,10 +331,10 @@ export function HomeworkGradebookPanel({
                     {gradingSubId === sub.id && (
                       <form
                         onSubmit={(e) => handleSaveGrade(e, sub)}
-                        className="p-4 rounded-xl bg-[#090D16] border border-slate-700/80 grid grid-cols-1 sm:grid-cols-12 gap-3 items-end"
+                        className="p-4 rounded-xl bg-[#F0F4F5] border border-[#BDC9CB] grid grid-cols-1 sm:grid-cols-12 gap-3 items-end"
                       >
                         <div className="sm:col-span-3">
-                          <label className="block text-[11px] text-slate-400 mb-1">
+                          <label className="block text-[11px] font-semibold text-[#3D494B] mb-1">
                             Marks (max {sub.max_marks})
                           </label>
                           <input
@@ -344,11 +344,11 @@ export function HomeworkGradebookPanel({
                             max={sub.max_marks}
                             value={marksDraft}
                             onChange={(e) => setMarksDraft(e.target.value)}
-                            className="w-full rounded-lg bg-[#101726] border border-slate-700 px-3 py-2 text-xs font-mono text-white focus:outline-none focus:border-[#00F5D4]"
+                            className="w-full rounded-lg bg-white border border-[#BDC9CB] px-3 py-2 text-xs font-mono text-[#171C1E] focus:outline-none focus:border-[#006673]"
                           />
                         </div>
                         <div className="sm:col-span-6">
-                          <label className="block text-[11px] text-slate-400 mb-1">
+                          <label className="block text-[11px] font-semibold text-[#3D494B] mb-1">
                             Tutor Feedback
                           </label>
                           <input
@@ -356,13 +356,13 @@ export function HomeworkGradebookPanel({
                             value={feedbackDraft}
                             onChange={(e) => setFeedbackDraft(e.target.value)}
                             placeholder="Write encouraging, actionable feedback..."
-                            className="w-full rounded-lg bg-[#101726] border border-slate-700 px-3 py-2 text-xs text-white focus:outline-none focus:border-[#00F5D4]"
+                            className="w-full rounded-lg bg-white border border-[#BDC9CB] px-3 py-2 text-xs text-[#171C1E] focus:outline-none focus:border-[#006673]"
                           />
                         </div>
                         <div className="sm:col-span-3 flex gap-2">
                           <button
                             type="submit"
-                            className="flex-1 py-2 px-3 rounded-lg bg-[#00F5D4] text-[#090D16] font-semibold text-xs flex items-center justify-center gap-1 cursor-pointer"
+                            className="flex-1 py-2 px-3 rounded-lg bg-[#006673] text-white font-semibold text-xs flex items-center justify-center gap-1 cursor-pointer"
                           >
                             <Check className="w-3.5 h-3.5" />
                             <span>Save</span>
@@ -370,7 +370,7 @@ export function HomeworkGradebookPanel({
                           <button
                             type="button"
                             onClick={() => setGradingSubId(null)}
-                            className="py-2 px-2.5 rounded-lg border border-slate-700 text-xs text-slate-400 hover:text-white cursor-pointer"
+                            className="py-2 px-2.5 rounded-lg bg-white border border-[#BDC9CB] text-xs font-medium text-[#3D494B] hover:text-[#171C1E] cursor-pointer"
                           >
                             Cancel
                           </button>
@@ -387,61 +387,65 @@ export function HomeworkGradebookPanel({
           <section className="bento-surface rounded-2xl p-6 space-y-4">
             <div className="flex items-center justify-between">
               <div>
-                <h2 className="font-display text-lg font-semibold text-white">
+                <h2 className="font-display text-lg font-bold text-[#171C1E]">
                   Interactive Exam Gradebook
                 </h2>
-                <p className="text-xs text-slate-400 mt-0.5">
+                <p className="text-xs text-[#3D494B] mt-0.5">
                   Marks synced automatically from uploaded HTML exams and AI practice assessments.
                 </p>
               </div>
-              <Award className="w-5 h-5 text-[#FFBE0B]" />
+              <span className="inline-flex items-center justify-center w-9 h-9 rounded-xl bg-[#FFF56C] text-[#353200]">
+                <Award className="w-5 h-5" />
+              </span>
             </div>
 
             {examAttempts.length === 0 ? (
-              <p className="text-xs text-slate-500 py-8 text-center">
+              <p className="text-xs text-[#6D797C] py-8 text-center">
                 No exam attempts recorded yet. Student marks from uploaded HTML exams and AI exams appear here automatically.
               </p>
             ) : (
               <div className="overflow-x-auto">
                 <table className="w-full text-left border-collapse">
                   <thead>
-                    <tr className="border-b border-slate-800 text-[11px] text-slate-400">
-                      <th className="py-2.5 pr-4 font-medium">Student</th>
-                      <th className="py-2.5 px-3 font-medium">Subject & Exam</th>
-                      <th className="py-2.5 px-3 font-medium">Mode</th>
-                      <th className="py-2.5 px-3 font-medium text-right">Score</th>
-                      <th className="py-2.5 pl-3 font-medium text-right">Updated</th>
+                    <tr className="border-b border-[#BDC9CB] text-[11px] text-[#3D494B]">
+                      <th className="py-2.5 pr-4 font-semibold">Student</th>
+                      <th className="py-2.5 px-3 font-semibold">Subject &amp; Exam</th>
+                      <th className="py-2.5 px-3 font-semibold">Mode</th>
+                      <th className="py-2.5 px-3 font-semibold text-right">Score</th>
+                      <th className="py-2.5 pl-3 font-semibold text-right">Updated</th>
                     </tr>
                   </thead>
-                  <tbody className="divide-y divide-slate-800/70 text-xs">
+                  <tbody className="divide-y divide-[#EAEFF0] text-xs">
                     {examAttempts.map((att) => {
                       const pct =
                         typeof att.accuracy_pct === 'number'
                           ? att.accuracy_pct
                           : Math.round((att.score / Math.max(1, att.total_marks)) * 100);
                       return (
-                        <tr key={att.id} className="hover:bg-slate-800/25">
-                          <td className="py-3 pr-4 font-medium text-white whitespace-nowrap">
+                        <tr key={att.id} className="hover:bg-[#F6FAFB]">
+                          <td className="py-3 pr-4 font-semibold text-[#171C1E] whitespace-nowrap">
                             {att.student_name}
                           </td>
-                          <td className="py-3 px-3 text-slate-300">
+                          <td className="py-3 px-3 text-[#3D494B]">
                             {att.subject_title} · {att.exam_title || att.chapter_title}
                           </td>
                           <td className="py-3 px-3 whitespace-nowrap">
                             <span
-                              className={`text-[11px] font-medium ${
-                                att.source === 'html_exam' ? 'text-[#00F5D4]' : 'text-[#d8b4fe]'
+                              className={`px-2.5 py-0.5 rounded-full text-[11px] font-semibold ${
+                                att.source === 'html_exam'
+                                  ? 'bg-[#D2F7FF] text-[#001F24]'
+                                  : 'bg-[#FFDAD3] text-[#5B190E]'
                               }`}
                             >
                               {att.source === 'html_exam' ? 'HTML Auto-Sync' : att.difficulty}
                             </span>
                           </td>
-                          <td className="py-3 px-3 text-right font-mono tabular-nums whitespace-nowrap">
-                            <span className={pct >= 80 ? 'text-[#00F5D4]' : 'text-[#FFBE0B]'}>
+                          <td className="py-3 px-3 text-right font-mono font-semibold tabular-nums whitespace-nowrap">
+                            <span className={pct >= 80 ? 'text-[#006673]' : 'text-[#D5563E]'}>
                               {att.score}/{att.total_marks} ({pct}%)
                             </span>
                           </td>
-                          <td className="py-3 pl-3 text-right font-mono text-slate-400 tabular-nums whitespace-nowrap">
+                          <td className="py-3 pl-3 text-right font-mono text-[#6D797C] tabular-nums whitespace-nowrap">
                             {new Date(att.completed_at).toLocaleDateString()}
                           </td>
                         </tr>

@@ -14,6 +14,7 @@ import { apiFetch } from '../lib/api';
 import { useStudyTracker } from '../hooks/useStudyTracker';
 import type { StudentProgressStats, Subject, UserPublic } from '../types/domain';
 import { formatHoursMinutes } from '../utils/analytics';
+import { AetherEmblem } from './AetherEmblem';
 import { AnimatedCounter } from './AnimatedCounter';
 import { TiltCard } from './TiltCard';
 import { TotemScene3D } from './TotemScene3D';
@@ -66,26 +67,29 @@ export function StudentPortal({ user, sessionId, onLogout }: StudentPortalProps)
   const displayWeeklySeconds = (progress?.weekly_study_seconds ?? 0) + (liveSessionSeconds % 60);
 
   return (
-    <div className="min-h-screen bg-[#090D16] text-slate-100 flex flex-col">
-      {/* Strict 3-Zone Top Bar Contract */}
-      <header className="sticky top-0 z-30 bg-[#090D16]/95 border-b border-slate-800/80">
-        <div className="max-w-[1380px] mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-8">
+    <div className="min-h-screen bg-[#F6FAFB] text-[#171C1E] flex flex-col">
+      {/* Floating White Teen-Edition Top Navigation Bar */}
+      <header className="sticky top-0 z-30 pt-3 px-4 sm:px-6 bg-[#F6FAFB]/90 backdrop-blur-sm">
+        <div className="max-w-7xl mx-auto bg-white border border-[#BDC9CB] rounded-2xl px-4 sm:px-6 py-2.5 shadow-[0_10px_28px_-10px_rgba(0,31,36,0.14)] flex items-center justify-between gap-6">
           <button
             type="button"
             onClick={() => setSelectedSubject(null)}
-            className="font-display text-lg font-bold tracking-tight text-white whitespace-nowrap shrink-0 cursor-pointer"
+            className="inline-flex items-center gap-2.5 whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#006673] rounded-lg"
           >
-            AetherLearn
+            <AetherEmblem size={32} />
+            <span className="font-display text-lg font-bold tracking-tight text-[#171C1E]">
+              AetherLearn
+            </span>
           </button>
 
           <nav aria-label="Student subjects" className="hidden md:flex items-center gap-6 overflow-x-auto">
             <button
               type="button"
               onClick={() => setSelectedSubject(null)}
-              className={`text-sm font-medium py-1 border-b-2 transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+              className={`text-sm font-semibold py-1 border-b-2 transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
                 selectedSubject === null
-                  ? 'border-[#00F5D4] text-white'
-                  : 'border-transparent text-slate-400 hover:text-slate-200'
+                  ? 'border-[#006673] text-[#006673]'
+                  : 'border-transparent text-[#3D494B] hover:text-[#006673]'
               }`}
             >
               Subject Hub
@@ -95,10 +99,10 @@ export function StudentPortal({ user, sessionId, onLogout }: StudentPortalProps)
                 key={subj.id}
                 type="button"
                 onClick={() => setSelectedSubject(subj)}
-                className={`text-sm font-medium py-1 border-b-2 transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                className={`text-sm font-semibold py-1 border-b-2 transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
                   selectedSubject?.id === subj.id
-                    ? 'border-[#00F5D4] text-white'
-                    : 'border-transparent text-slate-400 hover:text-slate-200'
+                    ? 'border-[#006673] text-[#006673]'
+                    : 'border-transparent text-[#3D494B] hover:text-[#006673]'
                 }`}
               >
                 {subj.title}
@@ -109,7 +113,7 @@ export function StudentPortal({ user, sessionId, onLogout }: StudentPortalProps)
           <button
             type="button"
             onClick={() => void onLogout()}
-            className="px-3.5 py-2 rounded-xl border border-slate-700/80 text-xs font-medium text-slate-200 hover:border-[#00F5D4]/60 hover:text-[#00F5D4] transition-colors flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer"
+            className="px-3.5 py-2 rounded-xl bg-[#F0F4F5] border border-[#BDC9CB] text-xs font-semibold text-[#171C1E] hover:border-[#006673] hover:text-[#006673] transition-colors flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer"
           >
             <LogOut className="w-3.5 h-3.5" />
             <span>Sign Out</span>
@@ -117,9 +121,9 @@ export function StudentPortal({ user, sessionId, onLogout }: StudentPortalProps)
         </div>
       </header>
 
-      <main className="flex-1 w-full max-w-[1380px] mx-auto px-4 sm:px-6 py-7">
+      <main className="flex-1 w-full max-w-7xl mx-auto px-4 sm:px-6 py-7">
         {loading ? (
-          <div className="bento-surface rounded-2xl p-12 text-center text-sm text-slate-400">
+          <div className="bento-surface rounded-2xl p-12 text-center text-sm text-[#3D494B]">
             Loading your subjects and progress...
           </div>
         ) : selectedSubject ? (
@@ -150,61 +154,67 @@ export function StudentPortal({ user, sessionId, onLogout }: StudentPortalProps)
             transition={{ duration: 0.22 }}
             className="space-y-7"
           >
-            {/* Hero Bento Split: Welcome + Student Study-Time Profile Widgets + 3D Subject Hub */}
+            {/* Hero Split: Welcome + Study-Time Profile Widgets + 3D Subject Hub */}
             <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-stretch">
-              <div className="lg:col-span-5 bento-surface rounded-2xl p-6 flex flex-col justify-between gap-6">
-                <div className="space-y-2">
-                  <p className="text-xs font-medium text-[#00F5D4]">
-                    {user.grade_level} · {isPausedIdle ? 'Study timer paused (idle)' : 'Active study session'}
-                  </p>
-                  <h1 className="font-display text-2xl sm:text-3xl font-bold text-white leading-tight">
-                    Welcome back, {user.full_name.split(' ')[0]}.
-                  </h1>
-                  <p className="text-sm text-slate-400 leading-relaxed">
-                    Click any floating 3D totem or subject card below to dive into study notes, interactive Gemini simulations, and chapter exams.
-                  </p>
-                </div>
-
-                {/* Student Profile Study-Time & XP Stat Cards */}
-                <div className="grid grid-cols-2 gap-3">
-                  <div className="rounded-xl bg-[#090D16] border border-slate-800/90 p-4">
-                    <div className="flex items-center justify-between text-[11px] text-slate-400">
-                      <span>Study Time This Week</span>
-                      <Clock className="w-3.5 h-3.5 text-[#00F5D4]" />
-                    </div>
-                    <p className="mt-1.5 font-mono text-xl font-bold text-[#00F5D4] tabular-nums">
-                      {formatHoursMinutes(displayWeeklySeconds)}
+              <div className="lg:col-span-5 bento-surface rounded-2xl overflow-hidden flex flex-col">
+                <div
+                  className="h-2 w-full bg-gradient-to-r from-[#006673] via-[#D5563E] to-[#FFF56C]"
+                  aria-hidden="true"
+                />
+                <div className="p-6 flex-1 flex flex-col justify-between gap-6">
+                  <div className="space-y-2.5">
+                    <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#D2F7FF] text-[#001F24] text-xs font-semibold">
+                      {user.grade_level} · {isPausedIdle ? 'Timer paused (idle)' : 'Active study session'}
+                    </span>
+                    <h1 className="font-display text-2xl sm:text-3xl font-bold text-[#171C1E] leading-tight">
+                      Welcome back, {user.full_name.split(' ')[0]}.
+                    </h1>
+                    <p className="text-sm text-[#3D494B] leading-relaxed">
+                      Pick any floating 3D totem or subject card below to dive into protected study notes, interactive labs, and auto-synced chapter exams.
                     </p>
                   </div>
 
-                  <div className="rounded-xl bg-[#090D16] border border-slate-800/90 p-4">
-                    <div className="flex items-center justify-between text-[11px] text-slate-400">
-                      <span>Total Hours</span>
-                      <Clock className="w-3.5 h-3.5 text-[#9D4EDD]" />
+                  {/* Student Profile Study-Time & XP Stat Cards */}
+                  <div className="grid grid-cols-2 gap-3">
+                    <div className="rounded-xl bg-[#D2F7FF]/55 border border-[#BDC9CB] p-4">
+                      <div className="flex items-center justify-between text-[11px] font-medium text-[#001F24]">
+                        <span>Study Time This Week</span>
+                        <Clock className="w-3.5 h-3.5 text-[#006673]" />
+                      </div>
+                      <p className="mt-1.5 font-mono text-xl font-bold text-[#006673] tabular-nums">
+                        {formatHoursMinutes(displayWeeklySeconds)}
+                      </p>
                     </div>
-                    <p className="mt-1.5 font-mono text-xl font-bold text-white tabular-nums">
-                      {formatHoursMinutes(displayTotalSeconds)}
-                    </p>
-                  </div>
 
-                  <div className="rounded-xl bg-[#090D16] border border-slate-800/90 p-4">
-                    <div className="flex items-center justify-between text-[11px] text-slate-400">
-                      <span>Total XP</span>
-                      <Trophy className="w-3.5 h-3.5 text-[#FFBE0B]" />
+                    <div className="rounded-xl bg-[#F0F4F5] border border-[#BDC9CB] p-4">
+                      <div className="flex items-center justify-between text-[11px] font-medium text-[#3D494B]">
+                        <span>Total Hours</span>
+                        <Clock className="w-3.5 h-3.5 text-[#006673]" />
+                      </div>
+                      <p className="mt-1.5 font-mono text-xl font-bold text-[#171C1E] tabular-nums">
+                        {formatHoursMinutes(displayTotalSeconds)}
+                      </p>
                     </div>
-                    <p className="mt-1.5 text-xl font-bold text-[#FFBE0B]">
-                      <AnimatedCounter value={xpPoints} />
-                    </p>
-                  </div>
 
-                  <div className="rounded-xl bg-[#090D16] border border-slate-800/90 p-4">
-                    <div className="flex items-center justify-between text-[11px] text-slate-400">
-                      <span>Active Streak</span>
-                      <Flame className="w-3.5 h-3.5 text-emerald-400" />
+                    <div className="rounded-xl bg-[#FFF56C]/75 border border-[#BDC9CB] p-4">
+                      <div className="flex items-center justify-between text-[11px] font-medium text-[#353200]">
+                        <span>Total XP</span>
+                        <Trophy className="w-3.5 h-3.5 text-[#666000]" />
+                      </div>
+                      <p className="mt-1.5 text-xl font-bold text-[#353200]">
+                        <AnimatedCounter value={xpPoints} />
+                      </p>
                     </div>
-                    <p className="mt-1.5 text-xl font-bold text-white">
-                      <AnimatedCounter value={progress?.streak_days ?? 1} suffix="d" />
-                    </p>
+
+                    <div className="rounded-xl bg-[#FFDAD3]/75 border border-[#BDC9CB] p-4">
+                      <div className="flex items-center justify-between text-[11px] font-medium text-[#5B190E]">
+                        <span>Active Streak</span>
+                        <Flame className="w-3.5 h-3.5 text-[#D5563E]" />
+                      </div>
+                      <p className="mt-1.5 text-xl font-bold text-[#5B190E]">
+                        <AnimatedCounter value={progress?.streak_days ?? 1} suffix="d" />
+                      </p>
+                    </div>
                   </div>
                 </div>
               </div>
@@ -219,69 +229,71 @@ export function StudentPortal({ user, sessionId, onLogout }: StudentPortalProps)
               </div>
             </div>
 
-            {/* Enrolled Subjects 3D Tilt-Hover Bento Grid */}
-            <section className="space-y-3.5">
+            {/* Enrolled Subjects Tilt-Hover Grid */}
+            <section className="space-y-4">
               <div className="flex items-center justify-between">
-                <h2 className="font-display text-lg font-semibold text-white">
+                <h2 className="font-display text-xl font-bold text-[#171C1E]">
                   Your Enrolled Subjects ({subjects.length})
                 </h2>
-                <span className="text-xs text-slate-400">Select a subject to open chapters</span>
+                <span className="text-xs font-medium text-[#3D494B]">
+                  Select a subject to open chapters
+                </span>
               </div>
 
               {subjects.length === 0 ? (
-                <div className="bento-surface rounded-2xl p-8 text-center text-sm text-slate-400">
+                <div className="bento-surface rounded-2xl p-8 text-center text-sm text-[#3D494B]">
                   Your tutor has not enrolled you in any subjects yet.
                 </div>
               ) : (
-                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
                   {subjects.map((subj) => {
                     const mastery = progress?.subject_mastery.find(
                       (m) => m.subject_id === subj.id,
                     );
                     return (
-                      <TiltCard key={subj.id} accentColor={subj.color_accent}>
+                      <TiltCard key={subj.id} accentColor={subj.color_accent || '#006673'}>
                         <button
                           type="button"
                           onClick={() => setSelectedSubject(subj)}
                           className="w-full h-full text-left p-6 flex flex-col justify-between gap-5 cursor-pointer"
                         >
-                          <div className="space-y-2">
+                          <div className="space-y-2.5">
                             <div className="flex items-center justify-between">
                               <span
-                                className="w-8 h-1 rounded-full"
-                                style={{ backgroundColor: subj.color_accent }}
+                                className="w-10 h-1.5 rounded-full"
+                                style={{ backgroundColor: subj.color_accent || '#006673' }}
                               />
-                              <span className="font-mono text-xs text-slate-400 tabular-nums">
+                              <span className="px-2.5 py-0.5 rounded-full bg-[#F0F4F5] border border-[#BDC9CB] font-mono text-[11px] font-medium text-[#3D494B] tabular-nums">
                                 {subj.chapter_count ?? 0}{' '}
                                 {(subj.chapter_count ?? 0) === 1 ? 'chapter' : 'chapters'}
                               </span>
                             </div>
-                            <h3 className="font-display text-lg font-semibold text-white">
+                            <h3 className="font-display text-lg font-bold text-[#171C1E]">
                               {subj.title}
                             </h3>
-                            <p className="text-xs text-slate-400 leading-relaxed">
+                            <p className="text-xs text-[#3D494B] leading-relaxed">
                               {subj.description}
                             </p>
                           </div>
 
                           <div className="space-y-2">
                             <div className="flex items-center justify-between text-xs">
-                              <span className="text-slate-400">
+                              <span className="text-[#3D494B] font-medium">
                                 {mastery && mastery.exams_completed > 0
                                   ? `${mastery.avg_score_pct}% mastery`
                                   : 'Ready to start'}
                               </span>
-                              <span className="text-[#00F5D4] font-medium flex items-center gap-1">
+                              <span className="text-[#006673] font-semibold flex items-center gap-1">
                                 <span>Enter</span>
                                 <ArrowRight className="w-3.5 h-3.5" />
                               </span>
                             </div>
-                            <div className="w-full h-1.5 rounded-full bg-[#090D16] overflow-hidden">
+                            <div className="w-full h-2 rounded-full bg-[#EAEFF0] overflow-hidden">
                               <div
                                 className="h-full rounded-full"
                                 style={{
                                   width: `${Math.max(8, mastery?.avg_score_pct ?? 8)}%`,
-                                  backgroundColor: subj.color_accent,
+                                  backgroundColor: subj.color_accent || '#006673',
                                 }}
                               />
                             </div>
@@ -299,15 +311,15 @@ export function StudentPortal({ user, sessionId, onLogout }: StudentPortalProps)
               <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
                 <section className="lg:col-span-7 bento-surface rounded-2xl p-6 space-y-4">
                   <div>
-                    <h2 className="font-display text-base font-semibold text-white">
+                    <h2 className="font-display text-lg font-bold text-[#171C1E]">
                       Exam Score Trend
                     </h2>
-                    <p className="text-xs text-slate-400 mt-0.5">
+                    <p className="text-xs text-[#3D494B] mt-0.5">
                       Your recent chapter exam scores &amp; auto-synced interactive quizzes
                     </p>
                   </div>
                   {progress.exam_trend.length === 0 ? (
-                    <p className="py-12 text-center text-xs text-slate-500">
+                    <p className="py-12 text-center text-xs text-[#6D797C]">
                       Complete your first chapter exam or interactive HTML quiz to chart your progress here.
                     </p>
                   ) : (
@@ -319,36 +331,37 @@ export function StudentPortal({ user, sessionId, onLogout }: StudentPortalProps)
                         >
                           <defs>
                             <linearGradient id="scoreGrad" x1="0" y1="0" x2="0" y2="1">
-                              <stop offset="5%" stopColor="#00F5D4" stopOpacity={0.35} />
-                              <stop offset="95%" stopColor="#00F5D4" stopOpacity={0.0} />
+                              <stop offset="5%" stopColor="#006673" stopOpacity={0.28} />
+                              <stop offset="95%" stopColor="#006673" stopOpacity={0.0} />
                             </linearGradient>
                           </defs>
-                          <CartesianGrid strokeDasharray="3 3" stroke="rgba(148,163,184,0.12)" />
+                          <CartesianGrid strokeDasharray="3 3" stroke="#E2EAEC" />
                           <XAxis
                             dataKey="label"
-                            tick={{ fill: '#94A3B8', fontSize: 11 }}
+                            tick={{ fill: '#3D494B', fontSize: 11 }}
                             axisLine={false}
                             tickLine={false}
                           />
                           <YAxis
                             domain={[0, 100]}
                             unit="%"
-                            tick={{ fill: '#94A3B8', fontSize: 11 }}
+                            tick={{ fill: '#3D494B', fontSize: 11 }}
                             axisLine={false}
                             tickLine={false}
                           />
                           <Tooltip
                             contentStyle={{
-                              backgroundColor: '#0F172A',
-                              borderColor: 'rgba(148,163,184,0.25)',
+                              backgroundColor: '#FFFFFF',
+                              borderColor: '#BDC9CB',
                               borderRadius: '12px',
                               fontSize: '12px',
+                              color: '#171C1E',
                             }}
                           />
                           <Area
                             type="monotone"
                             dataKey="score_pct"
-                            stroke="#00F5D4"
+                            stroke="#006673"
                             strokeWidth={2.5}
                             fill="url(#scoreGrad)"
                           />
@@ -360,10 +373,10 @@ export function StudentPortal({ user, sessionId, onLogout }: StudentPortalProps)
 
                 <section className="lg:col-span-5 bento-surface rounded-2xl p-6 space-y-4">
                   <div>
-                    <h2 className="font-display text-base font-semibold text-white">
+                    <h2 className="font-display text-lg font-bold text-[#171C1E]">
                       Subject Mastery Breakdown
                     </h2>
-                    <p className="text-xs text-slate-400 mt-0.5">
+                    <p className="text-xs text-[#3D494B] mt-0.5">
                       Study time and average exam accuracy per subject
                     </p>
                   </div>
@@ -371,17 +384,17 @@ export function StudentPortal({ user, sessionId, onLogout }: StudentPortalProps)
                     {progress.subject_mastery.map((m) => (
                       <div key={m.subject_id} className="space-y-1.5">
                         <div className="flex items-center justify-between text-xs">
-                          <span className="font-medium text-white">{m.subject_title}</span>
-                          <span className="font-mono text-slate-400 tabular-nums">
+                          <span className="font-semibold text-[#171C1E]">{m.subject_title}</span>
+                          <span className="font-mono text-[#3D494B] tabular-nums">
                             {m.avg_score_pct}% · {m.study_minutes}m
                           </span>
                         </div>
-                        <div className="w-full h-2 rounded-full bg-[#090D16] overflow-hidden">
+                        <div className="w-full h-2.5 rounded-full bg-[#EAEFF0] overflow-hidden">
                           <div
                             className="h-full rounded-full transition-all duration-300"
                             style={{
                               width: `${Math.max(5, m.avg_score_pct)}%`,
-                              backgroundColor: m.color_accent,
+                              backgroundColor: m.color_accent || '#006673',
                             }}
                           />
                         </div>

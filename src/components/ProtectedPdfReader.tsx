@@ -372,18 +372,20 @@ export function ProtectedPdfReader({
       onDragStart={(e) => e.preventDefault()}
       className={`protected-pdf-surface flex flex-col overflow-hidden ${
         expanded
-          ? 'fixed inset-0 z-50 bg-[#090D16] p-3 sm:p-5 gap-3'
-          : 'rounded-2xl border border-slate-800/90 bg-[#0B101D]'
+          ? 'fixed inset-0 z-50 bg-[#F6FAFB] p-3 sm:p-5 gap-3'
+          : 'rounded-2xl border border-[#BDC9CB] bg-white shadow-[0_10px_30px_-14px_rgba(0,31,36,0.12)]'
       }`}
     >
       {/* Clean View-Only Toolbar — Zero Download / Zero Print Controls */}
-      <div className="px-4 py-3 border-b border-slate-800 bg-[#0D1424] flex flex-wrap items-center justify-between gap-3">
+      <div className="px-4 py-3 border-b border-[#BDC9CB] bg-white flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-2.5 min-w-0">
-          <FileText className="w-4 h-4 text-[#00F5D4] shrink-0" />
+          <span className="inline-flex items-center justify-center w-9 h-9 rounded-[10px] bg-[#FFDAD3] text-[#5B190E] shrink-0">
+            <FileText className="w-4 h-4" />
+          </span>
           <div className="min-w-0">
-            <p className="text-xs sm:text-sm font-semibold text-white truncate">{fileName}</p>
-            <div className="flex items-center gap-2 text-[11px] text-slate-400">
-              <span className="inline-flex items-center gap-1 text-emerald-300/90">
+            <p className="text-xs sm:text-sm font-semibold text-[#171C1E] truncate">{fileName}</p>
+            <div className="flex items-center gap-2 text-[11px] text-[#3D494B]">
+              <span className="inline-flex items-center gap-1 text-[#006673] font-medium">
                 <Lock className="w-3 h-3" />
                 <span>View-only · Download disabled</span>
               </span>
@@ -405,11 +407,11 @@ export function ProtectedPdfReader({
             onClick={() => setZoom((z) => clampPdfZoom(z - 0.15))}
             disabled={zoom <= 0.75}
             aria-label="Zoom out PDF"
-            className="p-1.5 rounded-lg border border-slate-700/80 text-slate-300 hover:border-[#00F5D4] hover:text-[#00F5D4] disabled:opacity-40 cursor-pointer"
+            className="p-1.5 rounded-lg border border-[#BDC9CB] bg-[#F0F4F5] text-[#171C1E] hover:border-[#006673] hover:text-[#006673] disabled:opacity-40 cursor-pointer"
           >
             <ZoomOut className="w-3.5 h-3.5" />
           </button>
-          <span className="px-2 text-[11px] font-mono text-slate-200 tabular-nums min-w-[44px] text-center">
+          <span className="px-2 text-[11px] font-mono font-medium text-[#171C1E] tabular-nums min-w-[44px] text-center">
             {Math.round(zoom * 100)}%
           </span>
           <button
@@ -417,7 +419,7 @@ export function ProtectedPdfReader({
             onClick={() => setZoom((z) => clampPdfZoom(z + 0.15))}
             disabled={zoom >= 2.0}
             aria-label="Zoom in PDF"
-            className="p-1.5 rounded-lg border border-slate-700/80 text-slate-300 hover:border-[#00F5D4] hover:text-[#00F5D4] disabled:opacity-40 cursor-pointer"
+            className="p-1.5 rounded-lg border border-[#BDC9CB] bg-[#F0F4F5] text-[#171C1E] hover:border-[#006673] hover:text-[#006673] disabled:opacity-40 cursor-pointer"
           >
             <ZoomIn className="w-3.5 h-3.5" />
           </button>
@@ -426,7 +428,7 @@ export function ProtectedPdfReader({
               type="button"
               onClick={() => setZoom(1)}
               aria-label="Reset PDF zoom"
-              className="p-1.5 rounded-lg border border-slate-700/80 text-slate-300 hover:border-[#00F5D4] hover:text-[#00F5D4] cursor-pointer"
+              className="p-1.5 rounded-lg border border-[#BDC9CB] bg-[#F0F4F5] text-[#171C1E] hover:border-[#006673] hover:text-[#006673] cursor-pointer"
             >
               <RotateCcw className="w-3.5 h-3.5" />
             </button>
@@ -434,7 +436,7 @@ export function ProtectedPdfReader({
           <button
             type="button"
             onClick={() => setExpanded((v) => !v)}
-            className="ml-1 px-2.5 py-1.5 rounded-lg border border-slate-700/80 text-xs text-slate-200 hover:border-[#00F5D4] hover:text-[#00F5D4] flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
+            className="ml-1 px-2.5 py-1.5 rounded-lg border border-[#BDC9CB] bg-[#D2F7FF] text-xs font-medium text-[#001F24] hover:border-[#006673] flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
           >
             {expanded ? (
               <>
@@ -454,19 +456,19 @@ export function ProtectedPdfReader({
       {/* Scrollable Exact-Page PDF Canvas Stack */}
       <div
         ref={scrollContainerRef}
-        className={`w-full overflow-auto bg-[#080C16] p-4 sm:p-5 space-y-5 ${
-          expanded ? 'flex-1 rounded-xl border border-slate-800' : maxHeightClass
+        className={`w-full overflow-auto bg-[#EAEFF0] p-4 sm:p-5 space-y-5 ${
+          expanded ? 'flex-1 rounded-xl border border-[#BDC9CB]' : maxHeightClass
         }`}
       >
         {loading ? (
           <div className="py-20 text-center space-y-2">
-            <div className="w-6 h-6 mx-auto rounded-full border-2 border-[#00F5D4] border-t-transparent animate-spin" />
-            <p className="text-xs text-slate-400">Streaming protected PDF document...</p>
+            <div className="w-6 h-6 mx-auto rounded-full border-2 border-[#006673] border-t-transparent animate-spin" />
+            <p className="text-xs text-[#3D494B]">Streaming protected PDF document...</p>
           </div>
         ) : error ? (
           <div className="py-16 text-center space-y-2">
-            <p className="text-sm font-medium text-rose-300">Unable to display PDF</p>
-            <p className="text-xs text-slate-400">{error}</p>
+            <p className="text-sm font-semibold text-[#5B190E]">Unable to display PDF</p>
+            <p className="text-xs text-[#3D494B]">{error}</p>
           </div>
         ) : pdfDoc ? (
           pageNumbers.map((pageNum) => (

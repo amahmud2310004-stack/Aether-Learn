@@ -2,6 +2,7 @@ import { GoogleGenAI, Type } from '@google/genai';
 import type { ExamDifficulty, ExamQuestion } from '../src/types/domain.ts';
 
 const MODEL_NAME = 'gemini-4-hydrogen';
+const BACKUP_MODEL_NAME = 'gemini-3.5-flash-lite';
 
 function getAiClient(): GoogleGenAI {
   const apiKey = process.env.GEMINI_API_KEY?.trim();
@@ -16,6 +17,52 @@ function getAiClient(): GoogleGenAI {
       },
     },
   });
+}
+
+async function generateWithBackoff(
+  ai: GoogleGenAI,
+  params: {
+    contents: string;
+    config?: Record<string, unknown>;
+  },
+) {
+  const models = [MODEL_NAME, BACKUP_MODEL_NAME];
+  let lastErr: unknown;
+
+  for (const model of models) {
+    for (let attempt = 0; attempt < 3; attempt++) {
+      try {
+        return await ai.models.generateContent({
+          model,
+          contents: params.contents,
+          config: params.config,
+        });
+      } catch (err) {
+        lastErr = err;
+        const msg = (err instanceof Error ? err.message : String(err)).toUpperCase();
+        const isNotFound = msg.includes('404') || msg.includes('NOT_FOUND');
+        const isTransient =
+          msg.includes('503') ||
+          msg.includes('UNAVAILABLE') ||
+          msg.includes('HIGH DEMAND') ||
+          msg.includes('OVERLOADED') ||
+          msg.includes('DEADLINE_EXCEEDED');
+
+        if (isNotFound) break;
+        if (isTransient) {
+          if (attempt < 2) {
+            await new Promise((r) => setTimeout(r, 1200 * (attempt + 1)));
+            continue;
+          }
+          break;
+        }
+        throw err;
+      }
+    }
+  }
+  throw lastErr instanceof Error
+    ? lastErr
+    : new Error('Gemini is experiencing high demand. Please try again in a few seconds.');
 }
 
 function stripHtmlCodeFence(raw: string): string {
@@ -58,8 +105,7 @@ Concept focus: ${params.conceptPrompt || 'Core interactive concept from the chap
 Chapter Notes:
 ${params.studyNotes.slice(0, 3000)}`;
 
-  const response = await ai.models.generateContent({
-    model: MODEL_NAME,
+  const response = await generateWithBackoff(ai, {
     contents: prompt,
     config: {
       systemInstruction,
@@ -81,8 +127,7 @@ export async function generateChapterExamQuestions(params: {
 }): Promise<ExamQuestion[]> {
   const ai = getAiClient();
 
-  const response = await ai.models.generateContent({
-    model: MODEL_NAME,
+  const response = await generateWithBackoff(ai, {
     contents: `Generate an engaging 4-question interactive chapter exam for a student aged 10-18.
 Subject: ${params.subjectTitle}
 Chapter: ${params.chapterTitle}
@@ -156,8 +201,7 @@ export async function gradeStudentExamAnswer(params: {
 }> {
   const ai = getAiClient();
 
-  const response = await ai.models.generateContent({
-    model: MODEL_NAME,
+  const response = await generateWithBackoff(ai, {
     contents: `Grade this student's answer in real time.
 Chapter: ${params.chapterTitle} (${params.difficulty})
 Question Type: ${params.question.type}

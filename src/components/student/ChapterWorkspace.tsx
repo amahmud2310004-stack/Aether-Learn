@@ -135,7 +135,6 @@ export function ChapterWorkspace({
   const hasPrimaryPdf = isPdfDocument(activeChapter?.notes_source_file);
   const viewerWatermark = studentUsername ? `@${studentUsername}` : undefined;
 
-  // Extra reference PDFs/files excluding the primary PDF already rendered inline
   const extraReferenceFiles = (activeChapter?.drive_files_json ?? []).filter(
     (f) => f.file_id !== activeChapter?.notes_source_file?.file_id,
   );
@@ -148,38 +147,38 @@ export function ChapterWorkspace({
           <button
             type="button"
             onClick={onBack}
-            className="px-3 py-2 rounded-xl border border-slate-700/80 text-xs text-slate-200 hover:border-[#00F5D4] hover:text-[#00F5D4] flex items-center gap-1.5 cursor-pointer shrink-0"
+            className="px-3.5 py-2 rounded-xl bg-[#F0F4F5] border border-[#BDC9CB] text-xs font-semibold text-[#171C1E] hover:border-[#006673] hover:text-[#006673] flex items-center gap-1.5 cursor-pointer shrink-0 transition-colors"
           >
             <ArrowLeft className="w-3.5 h-3.5" />
             <span>All Subjects</span>
           </button>
           <div>
-            <h1 className="font-display text-xl font-bold text-white">{subject.title}</h1>
-            <p className="text-xs text-slate-400">{subject.description}</p>
+            <h1 className="font-display text-xl font-bold text-[#171C1E]">{subject.title}</h1>
+            <p className="text-xs text-[#3D494B]">{subject.description}</p>
           </div>
         </div>
 
         {/* Workspace Mode Segmented Control */}
-        <div className="grid grid-cols-3 lg:flex items-center gap-1 p-1 rounded-xl bg-[#090D16] border border-slate-800 w-full lg:w-auto">
+        <div className="grid grid-cols-3 lg:flex items-center gap-1 p-1 rounded-[14px] bg-[#EAEFF0] border border-[#BDC9CB] w-full lg:w-auto">
           <button
             type="button"
             onClick={() => setWorkspaceTab('learn')}
-            className={`px-2 sm:px-3.5 py-2 rounded-lg text-[11px] sm:text-xs font-medium flex items-center justify-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap ${
+            className={`px-2.5 sm:px-3.5 py-2 rounded-[10px] text-[11px] sm:text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap ${
               workspaceTab === 'learn'
-                ? 'bg-[#00F5D4] text-[#090D16] font-semibold'
-                : 'text-slate-400 hover:text-white'
+                ? 'bg-[#006673] text-white shadow-sm'
+                : 'text-[#3D494B] hover:text-[#171C1E]'
             }`}
           >
             <BookOpen className="w-3.5 h-3.5 shrink-0" />
-            <span>{hasLab ? (hasPrimaryPdf ? 'PDF & Lab' : 'Notes & Lab') : hasPrimaryPdf ? 'Study PDF' : 'Study Blog'}</span>
+            <span>{hasLab ? (hasPrimaryPdf ? 'PDF & Lab' : 'Notes & Lab') : hasPrimaryPdf ? 'Study PDF' : 'Study Reader'}</span>
           </button>
           <button
             type="button"
             onClick={() => setWorkspaceTab('exam')}
-            className={`px-2 sm:px-3.5 py-2 rounded-lg text-[11px] sm:text-xs font-medium flex items-center justify-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap ${
+            className={`px-2.5 sm:px-3.5 py-2 rounded-[10px] text-[11px] sm:text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap ${
               workspaceTab === 'exam'
-                ? 'bg-[#7B2CBF] text-white font-semibold'
-                : 'text-slate-400 hover:text-white'
+                ? 'bg-[#D5563E] text-white shadow-sm'
+                : 'text-[#3D494B] hover:text-[#171C1E]'
             }`}
           >
             <Sparkles className="w-3.5 h-3.5 shrink-0" />
@@ -188,10 +187,10 @@ export function ChapterWorkspace({
           <button
             type="button"
             onClick={() => setWorkspaceTab('homework')}
-            className={`px-2 sm:px-3.5 py-2 rounded-lg text-[11px] sm:text-xs font-medium flex items-center justify-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap ${
+            className={`px-2.5 sm:px-3.5 py-2 rounded-[10px] text-[11px] sm:text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap ${
               workspaceTab === 'homework'
-                ? 'bg-[#FFBE0B] text-[#090D16] font-semibold'
-                : 'text-slate-400 hover:text-white'
+                ? 'bg-[#FFF56C] text-[#353200] shadow-sm'
+                : 'text-[#3D494B] hover:text-[#171C1E]'
             }`}
           >
             <Upload className="w-3.5 h-3.5 shrink-0" />
@@ -207,10 +206,10 @@ export function ChapterWorkspace({
             key={ch.id}
             type="button"
             onClick={() => setSelectedChapterId(ch.id)}
-            className={`px-4 py-2.5 rounded-xl text-xs font-medium border transition-colors shrink-0 cursor-pointer ${
+            className={`px-4 py-2.5 rounded-xl text-xs font-semibold border transition-colors shrink-0 cursor-pointer ${
               ch.id === selectedChapterId
-                ? 'bg-[#151E32] border-[#00F5D4]/55 text-white'
-                : 'bg-[#0D1322] border-slate-800 text-slate-400 hover:text-slate-200'
+                ? 'bg-[#D2F7FF] border-[#006673] text-[#001F24] shadow-sm'
+                : 'bg-white border-[#BDC9CB] text-[#3D494B] hover:border-[#006673] hover:text-[#171C1E]'
             }`}
           >
             Chapter {ch.chapter_number}: {ch.title}
@@ -219,13 +218,13 @@ export function ChapterWorkspace({
       </div>
 
       {notice && (
-        <p role="status" className="text-xs rounded-xl px-4 py-3 bg-[#00F5D4]/10 border border-[#00F5D4]/30 text-[#00F5D4]">
+        <p role="status" className="text-xs font-medium rounded-xl px-4 py-3 bg-[#D2F7FF] border border-[#006673]/30 text-[#001F24]">
           {notice}
         </p>
       )}
 
       {!activeChapter ? (
-        <div className="bento-surface rounded-2xl p-10 text-center text-sm text-slate-400">
+        <div className="bento-surface rounded-2xl p-10 text-center text-sm text-[#3D494B]">
           No chapters published for this subject yet.
         </div>
       ) : workspaceTab === 'learn' ? (
@@ -241,7 +240,7 @@ export function ChapterWorkspace({
                 maxHeightClass="max-h-[760px]"
               />
             ) : (
-              <section className="bento-surface rounded-2xl p-6 sm:p-7">
+              <section className="bento-surface rounded-2xl p-6 sm:p-8">
                 <NoteBlogArticle
                   title={activeChapter.title}
                   chapterNumber={activeChapter.chapter_number}
@@ -254,22 +253,22 @@ export function ChapterWorkspace({
             {extraReferenceFiles.length > 0 && (
               <section className="bento-surface rounded-2xl p-5 space-y-3">
                 <div className="flex items-center justify-between gap-2">
-                  <h3 className="font-display text-sm font-semibold text-white">
+                  <h3 className="font-display text-sm font-bold text-[#171C1E]">
                     Reference Documents
                   </h3>
-                  <span className="inline-flex items-center gap-1 text-[11px] text-slate-400">
-                    <Lock className="w-3 h-3 text-emerald-400" />
+                  <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-[#D2F7FF] text-[11px] font-medium text-[#001F24]">
+                    <Lock className="w-3 h-3 text-[#006673]" />
                     <span>View-only</span>
                   </span>
                 </div>
-                <ul className="divide-y divide-slate-800/80">
+                <ul className="divide-y divide-[#EAEFF0]">
                   {extraReferenceFiles.map((f) => {
                     const pdfAttachment = isPdfDocument(f);
                     return (
                       <li key={f.file_id} className="py-2.5 flex items-center justify-between gap-3">
                         <div className="flex items-center gap-2.5 min-w-0">
-                          <FileText className="w-4 h-4 text-[#00F5D4] shrink-0" />
-                          <span className="text-xs text-slate-200 truncate">{f.file_name}</span>
+                          <FileText className="w-4 h-4 text-[#D5563E] shrink-0" />
+                          <span className="text-xs font-medium text-[#171C1E] truncate">{f.file_name}</span>
                         </div>
                         {pdfAttachment ? (
                           <button
@@ -277,13 +276,13 @@ export function ChapterWorkspace({
                             onClick={() =>
                               setPreviewPdfModal({ fileId: f.file_id, fileName: f.file_name })
                             }
-                            className="px-3 py-1.5 rounded-lg border border-slate-700 text-xs text-slate-200 hover:border-[#00F5D4] hover:text-[#00F5D4] flex items-center gap-1.5 cursor-pointer shrink-0"
+                            className="px-3 py-1.5 rounded-lg bg-[#D2F7FF] border border-[#BDC9CB] text-xs font-semibold text-[#001F24] hover:border-[#006673] flex items-center gap-1.5 cursor-pointer shrink-0"
                           >
-                            <Eye className="w-3.5 h-3.5" />
+                            <Eye className="w-3.5 h-3.5 text-[#006673]" />
                             <span>View PDF</span>
                           </button>
                         ) : (
-                          <span className="text-[11px] text-slate-500 shrink-0">View-only</span>
+                          <span className="text-[11px] text-[#6D797C] shrink-0">View-only</span>
                         )}
                       </li>
                     );
@@ -298,21 +297,23 @@ export function ChapterWorkspace({
             <section
               className={
                 labExpanded
-                  ? 'fixed inset-0 z-50 bg-[#090D16] flex flex-col p-4 gap-3'
+                  ? 'fixed inset-0 z-50 bg-[#F6FAFB] flex flex-col p-4 gap-3'
                   : 'xl:col-span-6 bento-surface rounded-2xl overflow-hidden'
               }
             >
-              <div className="px-5 py-3.5 border-b border-slate-800 flex items-center justify-between gap-3">
+              <div className="px-5 py-3.5 border-b border-[#BDC9CB] bg-white flex items-center justify-between gap-3">
                 <div className="flex items-center gap-2 min-w-0">
-                  <FlaskConical className="w-4 h-4 text-[#00F5D4] shrink-0" />
-                  <h2 className="font-display text-sm font-semibold text-white truncate">
+                  <span className="inline-flex items-center justify-center w-8 h-8 rounded-[8px] bg-[#D2F7FF] text-[#006673] shrink-0">
+                    <FlaskConical className="w-4 h-4" />
+                  </span>
+                  <h2 className="font-display text-sm font-bold text-[#171C1E] truncate">
                     Interactive Lab Sandbox
                   </h2>
                 </div>
                 <button
                   type="button"
                   onClick={() => setLabExpanded((v) => !v)}
-                  className="px-2.5 py-1.5 rounded-lg border border-slate-700/80 text-xs text-slate-200 hover:border-[#00F5D4] hover:text-[#00F5D4] flex items-center gap-1.5 cursor-pointer shrink-0"
+                  className="px-2.5 py-1.5 rounded-lg border border-[#BDC9CB] bg-[#F0F4F5] text-xs font-semibold text-[#171C1E] hover:border-[#006673] hover:text-[#006673] flex items-center gap-1.5 cursor-pointer shrink-0"
                 >
                   {labExpanded ? (
                     <>
@@ -331,8 +332,8 @@ export function ChapterWorkspace({
                 title={`Interactive lab for ${activeChapter.title}`}
                 sandbox="allow-scripts"
                 srcDoc={bridgedLabSrcDoc}
-                className={`w-full border-0 bg-[#090D16] ${
-                  labExpanded ? 'flex-1 rounded-xl' : 'h-[620px]'
+                className={`w-full border-0 bg-white ${
+                  labExpanded ? 'flex-1 rounded-xl border border-[#BDC9CB]' : 'h-[620px]'
                 }`}
               />
             </section>
@@ -342,14 +343,14 @@ export function ChapterWorkspace({
         <div className="space-y-4">
           {hasHtmlExam && (
             <div className="flex items-center justify-between flex-wrap gap-3">
-              <div className="inline-flex items-center gap-1 p-1 rounded-xl bg-[#0D1424] border border-slate-800">
+              <div className="inline-flex items-center gap-1 p-1 rounded-[14px] bg-[#EAEFF0] border border-[#BDC9CB]">
                 <button
                   type="button"
                   onClick={() => setExamMode('html')}
-                  className={`px-3.5 py-1.5 rounded-lg text-xs font-medium cursor-pointer ${
+                  className={`px-3.5 py-1.5 rounded-[10px] text-xs font-semibold cursor-pointer ${
                     examMode === 'html'
-                      ? 'bg-[#00F5D4] text-[#090D16] font-semibold'
-                      : 'text-slate-400 hover:text-white'
+                      ? 'bg-[#006673] text-white shadow-sm'
+                      : 'text-[#3D494B] hover:text-[#171C1E]'
                   }`}
                 >
                   {activeChapter.exam_html_title || 'Chapter HTML Exam'}
@@ -357,16 +358,16 @@ export function ChapterWorkspace({
                 <button
                   type="button"
                   onClick={() => setExamMode('ai')}
-                  className={`px-3.5 py-1.5 rounded-lg text-xs font-medium cursor-pointer ${
+                  className={`px-3.5 py-1.5 rounded-[10px] text-xs font-semibold cursor-pointer ${
                     examMode === 'ai'
-                      ? 'bg-[#7B2CBF] text-white font-semibold'
-                      : 'text-slate-400 hover:text-white'
+                      ? 'bg-[#D5563E] text-white shadow-sm'
+                      : 'text-[#3D494B] hover:text-[#171C1E]'
                   }`}
                 >
                   AI Practice Exam
                 </button>
               </div>
-              <span className="text-xs text-slate-400">
+              <span className="text-xs font-medium text-[#3D494B]">
                 Marks automatically sync to your dashboard and tutor gradebook
               </span>
             </div>
@@ -389,7 +390,7 @@ export function ChapterWorkspace({
       ) : (
         <div className="space-y-4">
           {homeworkList.length === 0 ? (
-            <div className="bento-surface rounded-2xl p-10 text-center text-sm text-slate-400">
+            <div className="bento-surface rounded-2xl p-10 text-center text-sm text-[#3D494B]">
               No homework assigned for this chapter yet.
             </div>
           ) : (
@@ -399,16 +400,16 @@ export function ChapterWorkspace({
                 <section key={hw.id} className="bento-surface rounded-2xl p-6 space-y-4">
                   <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
                     <div>
-                      <h3 className="font-display text-base font-semibold text-white">
+                      <h3 className="font-display text-base font-bold text-[#171C1E]">
                         {hw.title}
                       </h3>
-                      <p className="text-xs text-slate-400 mt-0.5">
+                      <p className="text-xs text-[#3D494B] mt-0.5">
                         Due {hw.due_date} · Max {hw.max_marks} marks
                       </p>
                     </div>
                     {sub && (
-                      <span className="inline-flex items-center gap-1.5 text-xs font-medium text-emerald-300">
-                        <CheckCircle2 className="w-4 h-4" />
+                      <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#D2F7FF] text-xs font-semibold text-[#001F24]">
+                        <CheckCircle2 className="w-4 h-4 text-[#006673]" />
                         <span>
                           {sub.marks_awarded !== null
                             ? `Graded: ${sub.marks_awarded}/${hw.max_marks}`
@@ -418,16 +419,16 @@ export function ChapterWorkspace({
                     )}
                   </div>
 
-                  <p className="text-sm text-slate-300 leading-relaxed">{hw.instructions}</p>
+                  <p className="text-sm text-[#3D494B] leading-relaxed">{hw.instructions}</p>
 
                   {sub && (
-                    <div className="p-4 rounded-xl bg-[#090D16] border border-slate-800 space-y-1.5">
-                      <p className="text-xs text-slate-300">
-                        Uploaded file: <span className="font-mono text-[#00F5D4]">{sub.file_name}</span>
+                    <div className="p-4 rounded-xl bg-[#F0F4F5] border border-[#BDC9CB] space-y-1.5">
+                      <p className="text-xs text-[#3D494B]">
+                        Uploaded file: <span className="font-mono font-semibold text-[#006673]">{sub.file_name}</span>
                       </p>
                       {sub.tutor_feedback && (
-                        <p className="text-xs text-slate-300">
-                          Tutor feedback: <span className="text-white">{sub.tutor_feedback}</span>
+                        <p className="text-xs text-[#3D494B]">
+                          Tutor feedback: <span className="font-medium text-[#171C1E]">{sub.tutor_feedback}</span>
                         </p>
                       )}
                     </div>
@@ -448,19 +449,19 @@ export function ChapterWorkspace({
                     }}
                     className={`block rounded-xl border-2 border-dashed p-6 text-center cursor-pointer transition-colors ${
                       dragActiveId === hw.id
-                        ? 'border-[#00F5D4] bg-[#00F5D4]/10'
-                        : 'border-slate-700/80 bg-[#090D16] hover:border-[#00F5D4]/50'
+                        ? 'border-[#006673] bg-[#D2F7FF]/45'
+                        : 'border-[#BDC9CB] bg-[#F0F4F5] hover:border-[#006673]'
                     }`}
                   >
-                    <Upload className="w-5 h-5 text-[#00F5D4] mx-auto mb-2" />
-                    <p className="text-xs font-medium text-white">
+                    <Upload className="w-5 h-5 text-[#006673] mx-auto mb-2" />
+                    <p className="text-xs font-semibold text-[#171C1E]">
                       {uploadingHwId === hw.id
                         ? 'Uploading to studio folder...'
                         : sub
                           ? 'Drop a new file or click to replace submission'
                           : 'Drag & drop your homework PDF, photo, or doc here'}
                     </p>
-                    <p className="text-[11px] text-slate-500 mt-1">
+                    <p className="text-[11px] text-[#3D494B] mt-1">
                       PDF, TXT, PNG, JPG, DOCX up to 25 MB
                     </p>
                     <input
@@ -488,14 +489,14 @@ export function ChapterWorkspace({
           role="dialog"
           aria-modal="true"
           aria-label={`Viewing ${previewPdfModal.fileName}`}
-          className="fixed inset-0 z-50 bg-black/80 p-3 sm:p-6 flex flex-col"
+          className="fixed inset-0 z-50 bg-[#001F24]/60 backdrop-blur-xs p-3 sm:p-6 flex flex-col"
         >
           <div className="max-w-5xl w-full mx-auto flex-1 flex flex-col gap-3 min-h-0">
             <div className="flex items-center justify-end">
               <button
                 type="button"
                 onClick={() => setPreviewPdfModal(null)}
-                className="px-3.5 py-2 rounded-xl bg-[#151E32] border border-slate-700 text-xs font-medium text-white hover:border-[#00F5D4] hover:text-[#00F5D4] flex items-center gap-1.5 cursor-pointer"
+                className="px-3.5 py-2 rounded-xl bg-white border border-[#BDC9CB] text-xs font-semibold text-[#171C1E] hover:border-[#006673] hover:text-[#006673] flex items-center gap-1.5 cursor-pointer shadow-sm"
               >
                 <X className="w-4 h-4" />
                 <span>Close Reader</span>

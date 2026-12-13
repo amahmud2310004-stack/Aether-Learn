@@ -1,0 +1,663 @@
+<!DOCTYPE html><html lang="en"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>AetherLearn — Full-Screen Teen Edition</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config">/** @type {import('tailwindcss').Config} */
+globalThis.tailwind = globalThis.tailwind || {};
+globalThis.tailwind.config = {
+  darkMode: 'class',
+  theme: {
+    extend: {
+      colors: {
+        'primary': '#006673',
+        'on-primary': '#FFFFFF',
+        'primary-container': '#D2F7FF',
+        'on-primary-container': '#001F24',
+        'secondary': '#D5563E',
+        'on-secondary': '#161616',
+        'secondary-container': '#FFDAD3',
+        'on-secondary-container': '#5B190E',
+        'tertiary': '#666000',
+        'on-tertiary': '#FFFFFF',
+        'tertiary-container': '#FFF56C',
+        'on-tertiary-container': '#353200',
+        'surface': '#FFFFFF',
+        'surface-sky': '#F6FAFB',
+        'surface-container-low': '#F0F4F5',
+        'surface-container': '#EAEFF0',
+        'on-surface': '#171C1E',
+        'on-surface-variant': '#3D494B',
+        'outline': '#6D797C',
+        'outline-variant': '#BDC9CB',
+        'error': '#BA1A1A',
+        'on-error': '#FFFFFF',
+      },
+      borderRadius: {
+        'sm': '8px',
+        'DEFAULT': '12px',
+        'md': '14px',
+        'lg': '18px',
+        'xl': '22px',
+        '2xl': '24px',
+        'full': '9999px',
+      },
+      spacing: {
+        'gutter-xs': '4px',
+        'gutter-sm': '8px',
+        'gutter-md': '16px',
+        'gutter-lg': '24px',
+        'gutter-xl': '32px',
+        'section': '48px',
+        'page-margin': '32px',
+      },
+      fontFamily: {
+        'display': ['"DynaPuff"', 'sans-serif'],
+        'headline': ['"DynaPuff"', 'sans-serif'],
+        'title': ['"DynaPuff"', 'sans-serif'],
+        'body': ['"Spline Sans"', 'sans-serif'],
+        'label': ['"Spline Sans"', 'sans-serif'],
+        'mono': ['"Spline Sans Mono"', 'monospace'],
+      },
+      fontSize: {
+        'display-lg': ['44px', { lineHeight: '52px', letterSpacing: '-0.5px', fontWeight: '700' }],
+        'display-lg-mobile': ['30px', { lineHeight: '36px', letterSpacing: '-0.25px', fontWeight: '700' }],
+        'headline-lg': ['28px', { lineHeight: '36px', letterSpacing: '-0.25px', fontWeight: '700' }],
+        'headline-md': ['22px', { lineHeight: '28px', letterSpacing: '0px', fontWeight: '600' }],
+        'title-lg': ['18px', { lineHeight: '24px', letterSpacing: '0px', fontWeight: '600' }],
+        'title-md': ['16px', { lineHeight: '22px', letterSpacing: '0px', fontWeight: '600' }],
+        'body-lg': ['16px', { lineHeight: '24px', letterSpacing: '0px', fontWeight: '400' }],
+        'body-md': ['14px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '400' }],
+        'body-sm': ['13px', { lineHeight: '18px', letterSpacing: '0px', fontWeight: '400' }],
+        'label-lg': ['14px', { lineHeight: '20px', letterSpacing: '0.1px', fontWeight: '600' }],
+        'label-md': ['13px', { lineHeight: '18px', letterSpacing: '0.1px', fontWeight: '500' }],
+        'label-sm': ['12px', { lineHeight: '16px', letterSpacing: '0.2px', fontWeight: '500' }],
+        'mono-md': ['14px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '500' }],
+      },
+      transitionDuration: {
+        'state-change': '150ms',
+        'surface-enter': '240ms',
+      },
+      transitionDelay: {
+        'state-change': '0ms',
+        'surface-enter': '0ms',
+      },
+      transitionTimingFunction: {
+        'state-change': 'ease-out',
+        'surface-enter': 'cubic-bezier(0.2, 0, 0, 1)',
+      },
+    },
+  },
+};
+if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
+</script>
+  <link href="https://fonts.googleapis.com/css2?family=DynaPuff:wght@600;700&amp;family=Spline+Sans:wght@400;500;600;700&amp;family=Spline+Sans+Mono:wght@500&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=block" rel="stylesheet">
+  <style>
+    .material-symbols-outlined, .material-symbols-rounded, .material-symbols-sharp, .material-icons {
+      display: inline-block;
+      width: 1em;
+      height: 1em;
+      line-height: 1 !important;
+      box-sizing: content-box;
+      overflow: hidden;
+      white-space: nowrap;
+      direction: ltr;
+      vertical-align: middle;
+    }
+    [hidden] { display: none !important; }
+
+    @keyframes diorama-pan {
+      0%, 100% {
+        transform: scale(1.03) translate3d(0px, 0px, 0px);
+      }
+      50% {
+        transform: scale(1.07) translate3d(-10px, -6px, 0px);
+      }
+    }
+
+    @keyframes float-sparkle {
+      0%, 100% {
+        transform: translateY(0px) scale(1);
+        opacity: 0.55;
+      }
+      50% {
+        transform: translateY(-14px) scale(1.25);
+        opacity: 1;
+      }
+    }
+
+    .diorama-motion {
+      animation: diorama-pan 20s ease-in-out infinite;
+    }
+
+    .diorama-paused .diorama-motion,
+    .diorama-paused .sparkle-dot {
+      animation-play-state: paused;
+    }
+
+    .sparkle-dot {
+      animation: float-sparkle 4.5s ease-in-out infinite;
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      .diorama-motion,
+      .sparkle-dot {
+        animation: none;
+      }
+    }
+  </style>
+</head>
+<body id="page-body" class="bg-surface-sky text-on-surface font-body antialiased selection:bg-tertiary-container selection:text-on-tertiary-container">
+
+  <!-- Full-Screen Hero Section with 3D Diorama Background -->
+  <section class="relative min-h-[1024px] w-full overflow-x-hidden flex flex-col" aria-label="Hero and classroom sign in" data-stitch-vh="min-h-[1024px]===min-h-screen">
+
+    <!-- Full-Screen 3D Animated Diorama Video Layer -->
+    <div class="absolute inset-0 z-0 overflow-hidden" aria-hidden="true">
+      <img src="https://lh3.googleusercontent.com/aida/ALJJyrCtHP_aZeMzbT0FBwX-n2VT3stFj3Gdcm5bqZJKYc-_K3mIhhmleSg5ElC6vWp6F2rz6B99ULhhbXq3MCsQ-w9w6ZudwiE97LaGXEk2KGnOmTG0YbVPtqHb3SJpZnwljkDX75lEouO3BTas1QFd2vGbbK-o70YjsOjWSOO60KdoWvOTPdSoC60WDZ0O_mKFyIez0Uux1K1xiJzdV0HPv6L7dn07AZKIsKlZ_4WDtE6vEG1VK6DfUqVnSPbCtC5-hVQuBbjT2JA_6NYWm6gnVpk" alt class="w-full h-full object-cover object-center diorama-motion">
+      <!-- Subtle top & bottom gradient scrims for legible floating UI without hiding the colorful 3D campus -->
+      <div class="absolute inset-0 bg-gradient-to-r from-on-primary-container/15 via-transparent to-on-primary-container/35"></div>
+      <div class="absolute inset-0 bg-gradient-to-t from-on-primary-container/55 via-transparent to-on-primary-container/15"></div>
+
+      <!-- Ambient glowing particles -->
+      <span class="sparkle-dot absolute top-[24%] left-[14%] w-2.5 h-2.5 rounded-full bg-tertiary-container/80 blur-[1px]"></span>
+      <span class="sparkle-dot absolute top-[38%] left-[44%] w-2 h-2 rounded-full bg-primary-container/90 blur-[1px]" style="animation-delay: 1.2s;"></span>
+      <span class="sparkle-dot absolute bottom-[30%] left-[26%] w-2 h-2 rounded-full bg-secondary-container/90 blur-[1px]" style="animation-delay: 2.4s;"></span>
+    </div>
+
+    <!-- Floating Top Navigation Bar -->
+    <header class="relative z-10 w-full pt-4 px-gutter-md sm:px-gutter-xl">
+      <div class="max-w-7xl mx-auto bg-surface/95 border border-outline-variant rounded-2xl px-4 sm:px-6 py-3 shadow-[0_12px_32px_-8px_rgba(0,31,36,0.16)] flex flex-wrap items-center justify-between gap-3">
+
+        <!-- Left: Colorful Geometric Academic Emblem + Wordmark -->
+        <a href="#" class="inline-flex items-center gap-2.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary rounded-sm">
+          <svg width="34" height="34" viewBox="0 0 34 34" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+            <rect width="34" height="34" rx="10" fill="#006673"></rect>
+            <path d="M8.5 24L17 9L25.5 24" stroke="#FFFFFF" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"></path>
+            <path d="M12 19.5H22" stroke="#FFF56C" stroke-width="2.4" stroke-linecap="round"></path>
+            <circle cx="17" cy="14.5" r="2.4" fill="#D5563E" stroke="#FFFFFF" stroke-width="1.2"></circle>
+          </svg>
+          <span data-design-text-token="title-lg" class="font-title text-title-lg text-on-surface tracking-tight">AetherLearn</span>
+        </a>
+
+        <!-- Center: Feature Anchor Links -->
+        <nav aria-label="Primary features" class="hidden md:flex items-center gap-7">
+          <a href="#tutor-studio" class="font-label text-label-md text-on-surface-variant hover:text-primary transition-colors duration-state-change ease-state-change">
+            <span data-design-text-token="label-md">Tutor Studio</span>
+          </a>
+          <a href="#auto-synced-exams" class="font-label text-label-md text-on-surface-variant hover:text-primary transition-colors duration-state-change ease-state-change">
+            <span data-design-text-token="label-md">Auto-Synced Exams</span>
+          </a>
+          <a href="#interactive-notes" class="font-label text-label-md text-on-surface-variant hover:text-primary transition-colors duration-state-change ease-state-change">
+            <span data-design-text-token="label-md">Interactive Notes</span>
+          </a>
+        </nav>
+
+        <!-- Right: Colorful Invite-Only Pill Badge -->
+        <div class="flex items-center">
+          <span data-component-id="badge-status" data-component-type="badge" data-component-variant="status" role="status" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-primary-container text-on-primary-container border border-outline-variant">
+            <span aria-hidden="true" class="material-symbols-outlined text-[15px] text-primary">lock</span>
+            <span data-design-text-token="label-sm" class="font-label text-label-sm">Invite-Only Private Classroom</span>
+          </span>
+        </div>
+
+      </div>
+    </header>
+
+    <!-- Main Full-Screen Split Layout -->
+    <main class="relative z-10 flex-1 flex items-end lg:items-center py-6 sm:py-10">
+      <div class="w-full max-w-7xl mx-auto px-gutter-md sm:px-gutter-xl">
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-10 items-end lg:items-center">
+
+          <!-- Left Side (7 columns): Unobstructed Full-Screen 3D Diorama + Educentric Overlay Controls & Trust Pills -->
+          <section class="lg:col-span-7 flex flex-col justify-end gap-5 lg:min-h-[540px]" aria-label="Interactive STEM campus overview">
+
+            <!-- Spacer so the colorful 3D floating island, planet, and rocket take center stage on desktop -->
+            <div class="hidden lg:block flex-1"></div>
+
+            <!-- Educentric Callout + Motion Toggle -->
+            <div class="flex flex-wrap items-center gap-2.5">
+              <span class="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-tertiary-container text-on-tertiary-container shadow-sm">
+                <span aria-hidden="true" class="material-symbols-outlined text-[16px]">rocket_launch</span>
+                <span data-design-text-token="label-sm" class="font-label text-label-sm">Interactive STEM &amp; Study Hub</span>
+              </span>
+
+              <button id="toggle-motion-btn" type="button" aria-pressed="false" class="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-surface/95 text-on-surface border border-outline-variant shadow-sm hover:bg-surface transition-colors duration-state-change ease-state-change focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary">
+                <span id="toggle-motion-icon" aria-hidden="true" class="material-symbols-outlined text-[16px] text-primary">pause_circle</span>
+                <span id="toggle-motion-label" data-design-text-token="label-sm" class="font-label text-label-sm">3D Diorama Playing</span>
+              </button>
+            </div>
+
+            <!-- Bold Educentric Headline -->
+            <div class="max-w-xl bg-on-primary-container/85 px-5 py-3.5 rounded-2xl shadow-lg">
+              <h2 data-design-text-token="display-lg" class="font-display text-display-lg-mobile sm:text-display-lg text-on-primary text-balance">
+                Your private study world, built to explore.
+              </h2>
+            </div>
+
+            <!-- Three Colorful Educentric Trust Pills -->
+            <div class="flex flex-wrap items-center gap-2" aria-label="Key classroom features">
+              <div class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-surface/95 border border-outline-variant text-on-surface shadow-sm">
+                <span aria-hidden="true" class="material-symbols-outlined text-[15px] text-secondary">menu_book</span>
+                <span data-design-text-token="label-sm" class="font-label text-label-sm text-on-surface">PDF/DOCX Notes to Study Reader</span>
+              </div>
+
+              <div class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-surface/95 border border-outline-variant text-on-surface shadow-sm">
+                <span aria-hidden="true" class="material-symbols-outlined text-[15px] text-primary">assignment_turned_in</span>
+                <span data-design-text-token="label-sm" class="font-label text-label-sm text-on-surface">Auto-Graded HTML &amp; AI Exams</span>
+              </div>
+
+              <div class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-surface/95 border border-outline-variant text-on-surface shadow-sm">
+                <span aria-hidden="true" class="material-symbols-outlined text-[15px] text-tertiary">schedule</span>
+                <span data-design-text-token="label-sm" class="font-label text-label-sm text-on-surface">Live Focus &amp; Attendance Tracking</span>
+              </div>
+            </div>
+
+          </section>
+
+          <!-- Right Side (5 columns): Elevated Colorful-Accented Login Card -->
+          <section class="lg:col-span-5" aria-label="Classroom sign in">
+            <article data-component-id="card-elevated" data-component-type="card" data-component-variant="elevated" class="w-full bg-surface border border-outline-variant rounded-2xl overflow-hidden shadow-[0_24px_60px_-12px_rgba(0,31,36,0.28)]">
+              <!-- Colorful Educentric Top Accent Bar -->
+              <div class="h-2 w-full bg-gradient-to-r from-primary via-secondary to-tertiary-container" aria-hidden="true"></div>
+
+              <div class="p-6 sm:p-8 flex flex-col gap-6">
+
+                <!-- Segmented Role Toggle Tab -->
+                <div data-component-id="tabs-horizontal" data-component-type="tabs" data-component-variant="horizontal">
+                  <div role="tablist" aria-label="Classroom role" class="grid grid-cols-2 p-1 rounded-md bg-surface-container border border-outline-variant">
+                    <button role="tab" id="tab-student" type="button" aria-selected="true" aria-controls="login-form-panel" tabindex="0" class="py-2 px-3 rounded-sm bg-primary text-on-primary shadow-sm transition-colors duration-state-change ease-state-change focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary">
+                      <span data-design-text-token="label-lg" class="font-label text-label-lg">Student Login</span>
+                    </button>
+                    <button role="tab" id="tab-tutor" type="button" aria-selected="false" aria-controls="login-form-panel" tabindex="-1" class="py-2 px-3 rounded-sm text-on-surface-variant hover:text-on-surface transition-colors duration-state-change ease-state-change focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary">
+                      <span data-design-text-token="label-lg" class="font-label text-label-lg">Lead Tutor</span>
+                    </button>
+                  </div>
+                </div>
+
+                <!-- Headline & Subtitle -->
+                <header class="flex flex-col gap-1.5">
+                  <h1 data-design-text-token="headline-lg" class="font-headline text-headline-lg text-on-surface text-balance">Sign in to your classroom</h1>
+                  <p id="login-subtitle" data-design-text-token="body-md" class="font-body text-body-md text-on-surface-variant text-pretty">Enter your tutor-assigned ID or username to access notes and exams</p>
+                </header>
+
+                <!-- Login Form -->
+                <form id="login-form-panel" class="flex flex-col gap-5" novalidate>
+
+                  <!-- Student ID / Username -->
+                  <label data-component-id="input-field-text" data-component-type="input-field" data-component-variant="text" class="flex flex-col gap-1.5 w-full">
+                    <span id="id-field-label" data-design-text-token="label-md" class="font-label text-label-md text-on-surface">Student ID / Username</span>
+                    <input id="classroom-id-input" type="text" autocomplete="username" placeholder="e.g. aether-204 or m.chen" class="w-full px-3.5 py-2.5 rounded-md bg-surface-container-low border border-outline-variant text-on-surface placeholder:text-on-surface-variant/60 font-body text-body-md focus:bg-surface focus:border-primary focus:ring-2 focus:ring-primary/20 focus:outline-none transition-colors duration-state-change ease-state-change">
+                  </label>
+
+                  <!-- Password or PIN with Show-Password Toggle -->
+                  <label data-component-id="input-field-icon" data-component-type="input-field" data-component-variant="with-icon" class="flex flex-col gap-1.5 w-full">
+                    <span data-design-text-token="label-md" class="font-label text-label-md text-on-surface">Password or PIN</span>
+                    <div class="relative flex items-center">
+                      <input id="classroom-password-input" type="password" autocomplete="current-password" placeholder="Enter your password or 6-digit PIN" class="w-full pl-3.5 pr-11 py-2.5 rounded-md bg-surface-container-low border border-outline-variant text-on-surface placeholder:text-on-surface-variant/60 font-body text-body-md focus:bg-surface focus:border-primary focus:ring-2 focus:ring-primary/20 focus:outline-none transition-colors duration-state-change ease-state-change">
+                      <button id="toggle-password-btn" data-component-id="button-icon" data-component-type="button" data-component-variant="icon" type="button" aria-label="Show password" aria-pressed="false" class="absolute right-1.5 inline-flex items-center justify-center w-8 h-8 rounded-sm text-on-surface-variant hover:text-on-surface hover:bg-surface-container focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary transition-colors duration-state-change ease-state-change">
+                        <span id="toggle-password-icon" class="material-symbols-outlined text-[18px]">visibility</span>
+                      </button>
+                    </div>
+                  </label>
+
+                  <!-- Inline Status Message -->
+                  <div id="login-feedback" hidden role="status" class="px-3.5 py-2.5 rounded-md bg-primary-container text-on-primary-container flex items-center gap-2">
+                    <span aria-hidden="true" class="material-symbols-outlined text-[16px]">check_circle</span>
+                    <span id="login-feedback-text" data-design-text-token="body-sm" class="font-body text-body-sm">Verifying classroom credentials...</span>
+                  </div>
+
+                  <!-- Primary Submit Button -->
+                  <button id="submit-login-btn" data-component-id="button-primary" data-component-type="button" data-component-variant="primary" type="submit" class="w-full inline-flex items-center justify-center gap-2 px-6 py-3 rounded-md bg-primary text-on-primary hover:opacity-95 active:scale-[0.99] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 transition-colors duration-state-change ease-state-change">
+                    <span id="submit-btn-text" data-design-text-token="label-lg" class="font-label text-label-lg">Enter Classroom →</span>
+                  </button>
+
+                </form>
+
+                <!-- Subtle Footer Note -->
+                <footer class="pt-3 border-t border-outline-variant text-center">
+                  <p data-design-text-token="body-sm" class="font-body text-body-sm text-on-surface-variant">
+                    Need access? Contact your private tutor for credentials.
+                  </p>
+                </footer>
+
+              </div>
+            </article>
+          </section>
+
+      </div>
+    </div></main>
+
+  </section>
+
+  <!-- Section 1: Interactive Notes (#interactive-notes) -->
+  <section id="interactive-notes" class="py-section bg-surface-sky border-t border-outline-variant">
+    <div class="max-w-7xl mx-auto px-gutter-md sm:px-gutter-xl grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-12 items-center">
+
+      <!-- Left Copy (5 cols) -->
+      <div class="lg:col-span-5 flex flex-col gap-4">
+        <div class="inline-flex items-center gap-2 self-start px-3 py-1 rounded-full bg-secondary-container text-on-secondary-container">
+          <span aria-hidden="true" class="material-symbols-outlined text-[16px]">menu_book</span>
+          <span data-design-text-token="label-sm" class="font-label text-label-sm">Interactive Notes</span>
+        </div>
+
+        <h2 data-design-text-token="headline-lg" class="font-headline text-headline-lg text-on-surface text-balance">
+          Turn PDF &amp; DOCX handouts into a living study reader.
+        </h2>
+
+        <p data-design-text-token="body-lg" class="font-body text-body-lg text-on-surface-variant text-pretty">
+          No more pinching through flat PDFs. AetherLearn converts your tutor&#39;s lecture packets into clean, highlightable chapters with inline concept checks and formula cards.
+        </p>
+
+        <ul class="flex flex-col gap-2.5 pt-2">
+          <li class="flex items-center gap-2.5">
+            <span aria-hidden="true" class="material-symbols-outlined text-[18px] text-primary">check_circle</span>
+            <span data-design-text-token="body-md" class="font-body text-body-md text-on-surface">Instant table-of-contents and color-coded key terms</span>
+          </li>
+          <li class="flex items-center gap-2.5">
+            <span aria-hidden="true" class="material-symbols-outlined text-[18px] text-primary">check_circle</span>
+            <span data-design-text-token="body-md" class="font-body text-body-md text-on-surface">Tap any equation to test yourself before exam day</span>
+          </li>
+        </ul>
+      </div>
+
+      <!-- Right Preview Card (7 cols) -->
+      <div class="lg:col-span-7">
+        <article class="bg-surface border border-outline-variant rounded-2xl p-6 sm:p-8 shadow-sm flex flex-col gap-5">
+          <header class="flex flex-wrap items-center justify-between gap-3 pb-4 border-b border-outline-variant">
+            <div class="flex items-center gap-2.5 min-w-0">
+              <span class="inline-flex items-center justify-center w-9 h-9 rounded-sm bg-secondary-container text-on-secondary-container shrink-0">
+                <span aria-hidden="true" class="material-symbols-outlined text-[18px]">description</span>
+              </span>
+              <div class="flex flex-col min-w-0">
+                <span data-design-text-token="title-md" class="font-body text-title-md text-on-surface truncate">Hydroelectric_Energy_Unit04.docx</span>
+                <span data-design-text-token="body-sm" class="font-body text-body-sm text-on-surface-variant">Converted to Study Reader · 12 min read</span>
+              </div>
+            </div>
+            <span class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-primary-container text-on-primary-container">
+              <span data-design-text-token="label-sm" class="font-label text-label-sm">Synced with Tutor</span>
+            </span>
+          </header>
+
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <div class="p-4 rounded-lg bg-surface-container-low border border-outline-variant flex flex-col gap-2">
+              <span data-design-text-token="label-sm" class="font-label text-label-sm text-primary">Key Concept Highlight</span>
+              <p data-design-text-token="body-md" class="font-body text-body-md text-on-surface">
+                Gravitational potential energy converts to kinetic turbine work at efficiency η = P_out / (ρ · g · Q · h).
+              </p>
+            </div>
+            <div class="p-4 rounded-lg bg-tertiary-container text-on-tertiary-container flex flex-col gap-2">
+              <span data-design-text-token="label-sm" class="font-label text-label-sm">Quick Check · 1 of 3</span>
+              <p data-design-text-token="body-md" class="font-body text-body-md">
+                Doubling dam head height (h) scales available power by what factor?
+              </p>
+              <span data-design-text-token="label-md" class="font-label text-label-md underline">Reveal Answer: 2x</span>
+            </div>
+          </div>
+        </article>
+      </div>
+
+    </div>
+  </section>
+
+  <!-- Section 2: Auto-Synced Exams (#auto-synced-exams) -->
+  <section id="auto-synced-exams" class="py-section bg-surface border-t border-outline-variant">
+    <div class="max-w-7xl mx-auto px-gutter-md sm:px-gutter-xl grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-12 items-center">
+
+      <!-- Left Preview Card (7 cols) -->
+      <div class="lg:col-span-7 order-2 lg:order-1">
+        <article class="bg-surface-sky border border-outline-variant rounded-2xl p-6 sm:p-8 flex flex-col gap-5">
+          <header class="flex flex-wrap items-center justify-between gap-3">
+            <div class="flex items-center gap-2">
+              <span class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-primary-container text-on-primary-container">
+                <span aria-hidden="true" class="material-symbols-outlined text-[15px] text-primary">cloud_done</span>
+                <span data-design-text-token="label-sm" class="font-label text-label-sm">Auto-Synced · Just now</span>
+              </span>
+              <span class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-tertiary-container text-on-tertiary-container">
+                <span aria-hidden="true" class="material-symbols-outlined text-[15px]">timer</span>
+                <span data-design-text-token="mono-md" class="font-mono text-mono-md tabular-nums">24:18</span>
+              </span>
+            </div>
+            <span data-design-text-token="label-md" class="font-label text-label-md text-on-surface-variant tabular-nums">6 / 10 Complete</span>
+          </header>
+
+          <div class="p-5 rounded-xl bg-surface border border-outline-variant flex flex-col gap-3">
+            <span data-design-text-token="label-sm" class="font-label text-label-sm text-on-secondary-container">AP Physics 1 · Orbital Mechanics</span>
+            <p data-design-text-token="title-md" class="font-body text-title-md text-on-surface">
+              If a satellite moves from orbit radius R to 4R, how does its orbital speed change?
+            </p>
+            <div class="grid grid-cols-2 sm:grid-cols-4 gap-2.5 pt-1">
+              <span class="px-3 py-2 rounded-sm bg-surface-container text-center font-label text-label-md text-on-surface-variant">A. v / 4</span>
+              <span class="px-3 py-2 rounded-sm bg-primary-container text-on-primary-container border border-primary text-center font-label text-label-md">B. v / 2</span>
+              <span class="px-3 py-2 rounded-sm bg-surface-container text-center font-label text-label-md text-on-surface-variant">C. 2v</span>
+              <span class="px-3 py-2 rounded-sm bg-surface-container text-center font-label text-label-md text-on-surface-variant">D. 4v</span>
+            </div>
+          </div>
+
+          <div class="flex flex-wrap items-center justify-between gap-3">
+            <span data-design-text-token="body-sm" class="font-body text-body-sm text-on-surface-variant">AI rubric &amp; tutor feedback sync automatically on submit.</span>
+            <a href="../aetherlearn-exam/AetherLearnAutoSyncedExam.html" class="inline-flex items-center gap-1.5 px-4 py-2 rounded-md bg-primary text-on-primary hover:opacity-95 transition-colors duration-state-change ease-state-change">
+              <span data-design-text-token="label-md" class="font-label text-label-md">Preview Exam Interface →</span>
+            </a>
+          </div>
+        </article>
+      </div>
+
+      <!-- Right Copy (5 cols) -->
+      <div class="lg:col-span-5 order-1 lg:order-2 flex flex-col gap-4">
+        <div class="inline-flex items-center gap-2 self-start px-3 py-1 rounded-full bg-primary-container text-on-primary-container">
+          <span aria-hidden="true" class="material-symbols-outlined text-[16px]">assignment_turned_in</span>
+          <span data-design-text-token="label-sm" class="font-label text-label-sm">Auto-Synced Exams</span>
+        </div>
+
+        <h2 data-design-text-token="headline-lg" class="font-headline text-headline-lg text-on-surface text-balance">
+          Auto-graded HTML &amp; AI exams that never lose your work.
+        </h2>
+
+        <p data-design-text-token="body-lg" class="font-body text-body-lg text-on-surface-variant text-pretty">
+          Every answer choice and flagged question syncs in real time to your tutor&#39;s gradebook. Get instant AI study hints while practicing and clear rubric breakdowns after submission.
+        </p>
+
+        <div class="grid grid-cols-2 gap-3 pt-2">
+          <div class="p-3.5 rounded-lg bg-surface-container-low border border-outline-variant">
+            <span data-design-text-token="headline-md" class="font-headline text-headline-md text-primary tabular-nums">&lt; 1s</span>
+            <p data-design-text-token="body-sm" class="font-body text-body-sm text-on-surface-variant">Real-time answer sync</p>
+          </div>
+          <div class="p-3.5 rounded-lg bg-surface-container-low border border-outline-variant">
+            <span data-design-text-token="headline-md" class="font-headline text-headline-md text-on-secondary-container tabular-nums">100%</span>
+            <p data-design-text-token="body-sm" class="font-body text-body-sm text-on-surface-variant">Private cohort grading</p>
+          </div>
+        </div>
+      </div>
+
+    </div>
+  </section>
+
+  <!-- Section 3: Tutor Studio (#tutor-studio) -->
+  <section id="tutor-studio" class="py-section bg-surface-sky border-t border-outline-variant">
+    <div class="max-w-7xl mx-auto px-gutter-md sm:px-gutter-xl flex flex-col gap-8">
+
+      <header class="max-w-2xl flex flex-col gap-3">
+        <div class="inline-flex items-center gap-2 self-start px-3 py-1 rounded-full bg-tertiary-container text-on-tertiary-container">
+          <span aria-hidden="true" class="material-symbols-outlined text-[16px]">co_present</span>
+          <span data-design-text-token="label-sm" class="font-label text-label-sm">Tutor Studio</span>
+        </div>
+        <h2 data-design-text-token="headline-lg" class="font-headline text-headline-lg text-on-surface text-balance">
+          Built for Lead Tutors managing focused teen cohorts.
+        </h2>
+        <p data-design-text-token="body-lg" class="font-body text-body-lg text-on-surface-variant text-pretty">
+          Issue invite-only credentials, track live attendance and study focus timers, and review auto-graded exam mastery in one calm workspace.
+        </p>
+      </header>
+
+      <div class="grid grid-cols-1 md:grid-cols-3 gap-6 items-stretch">
+        <article class="h-full bg-surface border border-outline-variant rounded-2xl p-6 flex flex-col gap-3">
+          <span class="inline-flex items-center justify-center w-10 h-10 rounded-md bg-primary-container text-on-primary-container">
+            <span aria-hidden="true" class="material-symbols-outlined text-[20px]">badge</span>
+          </span>
+          <h3 data-design-text-token="title-lg" class="font-title text-title-lg text-on-surface">Invite-Only Student IDs</h3>
+          <p data-design-text-token="body-md" class="font-body text-body-md text-on-surface-variant">
+            Generate private student usernames and 6-digit PINs in seconds—no public sign-ups or noisy social feeds.
+          </p>
+        </article>
+
+        <article class="h-full bg-surface border border-outline-variant rounded-2xl p-6 flex flex-col gap-3">
+          <span class="inline-flex items-center justify-center w-10 h-10 rounded-md bg-secondary-container text-on-secondary-container">
+            <span aria-hidden="true" class="material-symbols-outlined text-[20px]">schedule</span>
+          </span>
+          <h3 data-design-text-token="title-lg" class="font-title text-title-lg text-on-surface">Live Focus &amp; Attendance</h3>
+          <p data-design-text-token="body-md" class="font-body text-body-md text-on-surface-variant">
+            See which students are actively reading notes or completing timed quizzes during live study blocks.
+          </p>
+        </article>
+
+        <article class="h-full bg-surface border border-outline-variant rounded-2xl p-6 flex flex-col gap-3">
+          <span class="inline-flex items-center justify-center w-10 h-10 rounded-md bg-tertiary-container text-on-tertiary-container">
+            <span aria-hidden="true" class="material-symbols-outlined text-[20px]">insights</span>
+          </span>
+          <h3 data-design-text-token="title-lg" class="font-title text-title-lg text-on-surface">Cohort Mastery Snapshots</h3>
+          <p data-design-text-token="body-md" class="font-body text-body-md text-on-surface-variant">
+            Spot tricky concepts immediately from auto-synced exam heatmaps and tailor your next tutoring session.
+          </p>
+        </article>
+      </div>
+
+    </div>
+  </section>
+
+  <!-- Section 4: Bottom CTA Band -->
+  <section class="py-section bg-surface border-t border-outline-variant">
+    <div class="max-w-5xl mx-auto px-gutter-md sm:px-gutter-xl">
+      <div class="rounded-2xl bg-primary text-on-primary p-8 sm:p-10 flex flex-col md:flex-row items-start md:items-center justify-between gap-6 shadow-md">
+        <div class="flex flex-col gap-2 max-w-xl">
+          <h2 data-design-text-token="headline-lg" class="font-headline text-headline-lg text-on-primary text-balance">
+            Ready to enter your private classroom?
+          </h2>
+          <p data-design-text-token="body-md" class="font-body text-body-md text-primary-container text-pretty">
+            Use the Student ID or Lead Tutor credentials assigned to you to open your interactive notes and synced exams.
+          </p>
+        </div>
+        <a href="#page-body" class="inline-flex items-center gap-2 px-6 py-3 rounded-md bg-tertiary-container text-on-tertiary-container hover:opacity-95 transition-colors duration-state-change ease-state-change shrink-0">
+          <span data-design-text-token="label-lg" class="font-label text-label-lg">Back to Sign In ↑</span>
+        </a>
+      </div>
+    </div>
+  </section>
+
+  <!-- Website Footer -->
+  <footer class="bg-surface-sky border-t border-outline-variant py-8">
+    <div class="max-w-7xl mx-auto px-gutter-md sm:px-gutter-xl flex flex-col sm:flex-row items-center justify-between gap-4">
+      <div class="flex items-center gap-2.5">
+        <svg width="26" height="26" viewBox="0 0 34 34" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+          <rect width="34" height="34" rx="10" fill="#006673"></rect>
+          <path d="M8.5 24L17 9L25.5 24" stroke="#FFFFFF" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"></path>
+          <path d="M12 19.5H22" stroke="#FFF56C" stroke-width="2.4" stroke-linecap="round"></path>
+          <circle cx="17" cy="14.5" r="2.4" fill="#D5563E" stroke="#FFFFFF" stroke-width="1.2"></circle>
+        </svg>
+        <span data-design-text-token="title-md" class="font-body text-title-md text-on-surface">AetherLearn</span>
+        <span data-design-text-token="body-sm" class="font-body text-body-sm text-on-surface-variant">· Invite-Only Private Classrooms</span>
+      </div>
+
+      <nav aria-label="Footer links" class="flex flex-wrap items-center gap-6">
+        <a href="#interactive-notes" class="font-label text-label-sm text-on-surface-variant hover:text-primary">Interactive Notes</a>
+        <a href="#auto-synced-exams" class="font-label text-label-sm text-on-surface-variant hover:text-primary">Auto-Synced Exams</a>
+        <a href="#tutor-studio" class="font-label text-label-sm text-on-surface-variant hover:text-primary">Tutor Studio</a>
+      </nav>
+    </div>
+  </footer>
+
+  <script>
+    (function () {
+      const pageBody = document.getElementById('page-body');
+      const toggleMotionBtn = document.getElementById('toggle-motion-btn');
+      const toggleMotionIcon = document.getElementById('toggle-motion-icon');
+      const toggleMotionLabel = document.getElementById('toggle-motion-label');
+
+      const tabStudent = document.getElementById('tab-student');
+      const tabTutor = document.getElementById('tab-tutor');
+      const idLabel = document.getElementById('id-field-label');
+      const idInput = document.getElementById('classroom-id-input');
+      const subtitle = document.getElementById('login-subtitle');
+      const submitBtnText = document.getElementById('submit-btn-text');
+
+      const passwordInput = document.getElementById('classroom-password-input');
+      const togglePasswordBtn = document.getElementById('toggle-password-btn');
+      const togglePasswordIcon = document.getElementById('toggle-password-icon');
+
+      const loginForm = document.getElementById('login-form-panel');
+      const loginFeedback = document.getElementById('login-feedback');
+      const loginFeedbackText = document.getElementById('login-feedback-text');
+
+      let activeRole = 'student';
+      let motionPaused = false;
+
+      toggleMotionBtn.addEventListener('click', function () {
+        motionPaused = !motionPaused;
+        pageBody.classList.toggle('diorama-paused', motionPaused);
+        toggleMotionBtn.setAttribute('aria-pressed', String(motionPaused));
+        toggleMotionIcon.textContent = motionPaused ? 'play_circle' : 'pause_circle';
+        toggleMotionLabel.textContent = motionPaused ? '3D Diorama Paused' : '3D Diorama Playing';
+      });
+
+      function setRole(role) {
+        activeRole = role;
+        const isStudent = role === 'student';
+
+        tabStudent.setAttribute('aria-selected', String(isStudent));
+        tabStudent.tabIndex = isStudent ? 0 : -1;
+        tabTutor.setAttribute('aria-selected', String(!isStudent));
+        tabTutor.tabIndex = !isStudent ? 0 : -1;
+
+        if (isStudent) {
+          tabStudent.className = 'py-2 px-3 rounded-sm bg-primary text-on-primary shadow-sm transition-colors duration-state-change ease-state-change focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary';
+          tabTutor.className = 'py-2 px-3 rounded-sm text-on-surface-variant hover:text-on-surface transition-colors duration-state-change ease-state-change focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary';
+          idLabel.textContent = 'Student ID / Username';
+          idInput.placeholder = 'e.g. aether-204 or m.chen';
+          subtitle.textContent = 'Enter your tutor-assigned ID or username to access notes and exams';
+          submitBtnText.textContent = 'Enter Classroom →';
+        } else {
+          tabTutor.className = 'py-2 px-3 rounded-sm bg-primary text-on-primary shadow-sm transition-colors duration-state-change ease-state-change focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary';
+          tabStudent.className = 'py-2 px-3 rounded-sm text-on-surface-variant hover:text-on-surface transition-colors duration-state-change ease-state-change focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary';
+          idLabel.textContent = 'Tutor ID / Email';
+          idInput.placeholder = 'e.g. dr.vance@aetherlearn.edu';
+          subtitle.textContent = 'Sign in to manage study readers, exams, and live student attendance';
+          submitBtnText.textContent = 'Open Tutor Studio →';
+        }
+        loginFeedback.hidden = true;
+      }
+
+      tabStudent.addEventListener('click', function () { setRole('student'); });
+      tabTutor.addEventListener('click', function () { setRole('tutor'); });
+
+      togglePasswordBtn.addEventListener('click', function () {
+        const isMasked = passwordInput.type === 'password';
+        passwordInput.type = isMasked ? 'text' : 'password';
+        togglePasswordIcon.textContent = isMasked ? 'visibility_off' : 'visibility';
+        togglePasswordBtn.setAttribute('aria-label', isMasked ? 'Hide password' : 'Show password');
+        togglePasswordBtn.setAttribute('aria-pressed', String(isMasked));
+      });
+
+      loginForm.addEventListener('submit', function (event) {
+        event.preventDefault();
+        const idVal = idInput.value.trim();
+        const passVal = passwordInput.value.trim();
+
+        loginFeedback.hidden = false;
+        if (!idVal || !passVal) {
+          loginFeedback.className = 'px-3.5 py-2.5 rounded-md bg-secondary-container text-on-secondary-container flex items-center gap-2';
+          loginFeedbackText.textContent = 'Please enter both your classroom ID and password or PIN.';
+          return;
+        }
+
+        loginFeedback.className = 'px-3.5 py-2.5 rounded-md bg-primary-container text-on-primary-container flex items-center gap-2';
+        loginFeedbackText.textContent = activeRole === 'student'
+          ? 'Classroom session verified. Launching your study world...'
+          : 'Tutor credentials verified. Loading Tutor Studio...';
+      });
+    })();
+  </script>
+
+
+
+</body></html>

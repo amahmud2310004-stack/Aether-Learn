@@ -78,8 +78,10 @@ export default function App() {
 
   if (initializing) {
     return (
-      <div className="min-h-screen bg-[#090D16] text-slate-300 flex items-center justify-center">
-        <p className="font-display text-sm tracking-wide">Loading AetherLearn...</p>
+      <div className="min-h-screen bg-[#F6FAFB] text-[#171C1E] flex items-center justify-center">
+        <p className="font-display text-base font-semibold tracking-tight text-[#006673]">
+          Loading AetherLearn...
+        </p>
       </div>
     );
   }

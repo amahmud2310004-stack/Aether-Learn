@@ -36,12 +36,12 @@ interface ChapterLabPanelProps {
 }
 
 const ACCENT_PRESETS = [
-  { label: 'Cyan', hex: '#00F5D4' },
-  { label: 'Violet', hex: '#9D4EDD' },
+  { label: 'Teal', hex: '#006673' },
+  { label: 'Coral', hex: '#D5563E' },
+  { label: 'Amber', hex: '#CA8A04' },
+  { label: 'Sky', hex: '#0284C7' },
   { label: 'Emerald', hex: '#10B981' },
-  { label: 'Amber', hex: '#FFBE0B' },
-  { label: 'Sky', hex: '#38BDF8' },
-  { label: 'Rose', hex: '#F43F5E' },
+  { label: 'Violet', hex: '#7C3AED' },
 ];
 
 const THEME_OPTIONS: Array<{ value: Subject['icon_theme']; label: string }> = [
@@ -69,7 +69,7 @@ export function ChapterLabPanel({
   const [newSubjTitle, setNewSubjTitle] = useState('');
   const [newSubjDesc, setNewSubjDesc] = useState('');
   const [newSubjTheme, setNewSubjTheme] = useState<Subject['icon_theme']>('physics');
-  const [newSubjColor, setNewSubjColor] = useState('#00F5D4');
+  const [newSubjColor, setNewSubjColor] = useState('#006673');
   const [creatingSubject, setCreatingSubject] = useState(false);
 
   // Chapter Notes state
@@ -546,13 +546,13 @@ export function ChapterLabPanel({
                   onClick={() => setSelectedSubjectId(subj.id)}
                   className={`px-3.5 py-2 rounded-xl text-xs font-medium transition-colors cursor-pointer whitespace-nowrap flex items-center gap-2 ${
                     active
-                      ? 'bg-[#00F5D4] text-[#090D16] font-semibold'
-                      : 'bg-[#090D16] text-slate-300 border border-slate-800 hover:border-slate-700'
+                      ? 'bg-[#006673] text-white font-semibold shadow-sm'
+                      : 'bg-[#F0F4F5] text-[#3D494B] border border-[#BDC9CB] hover:border-[#006673]/50 hover:text-[#171C1E]'
                   }`}
                 >
                   <span
                     className="w-2 h-2 rounded-full shrink-0"
-                    style={{ backgroundColor: active ? '#090D16' : subj.color_accent }}
+                    style={{ backgroundColor: active ? '#FFF56C' : subj.color_accent }}
                   />
                   <span>{subj.title}</span>
                 </button>
@@ -562,7 +562,7 @@ export function ChapterLabPanel({
               <button
                 type="button"
                 onClick={() => setShowNewSubject((v) => !v)}
-                className="px-3.5 py-2 rounded-xl border border-dashed border-[#00F5D4]/50 text-[#00F5D4] text-xs font-semibold hover:bg-[#00F5D4]/10 transition-colors flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
+                className="px-3.5 py-2 rounded-xl border border-dashed border-[#006673]/55 text-[#006673] text-xs font-semibold hover:bg-[#D2F7FF]/55 transition-colors flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
               >
                 <Plus className="w-3.5 h-3.5" />
                 <span>{showNewSubject ? 'Close Form' : 'New Subject'}</span>
@@ -579,12 +579,12 @@ export function ChapterLabPanel({
                   value={newChapterTitle}
                   onChange={(e) => setNewChapterTitle(e.target.value)}
                   placeholder="New chapter title..."
-                  className="rounded-xl bg-[#090D16] border border-slate-800 px-3 py-2 text-xs text-white placeholder:text-slate-500 focus:outline-none focus:border-[#00F5D4] w-48 sm:w-56"
+                  className="rounded-xl bg-[#F0F4F5] border border-[#BDC9CB] px-3 py-2 text-xs text-[#171C1E] placeholder:text-[#6E797B] focus:outline-none focus:border-[#006673] focus:bg-white w-48 sm:w-56"
                 />
                 <button
                   type="submit"
                   disabled={creatingChapter}
-                  className="px-3.5 py-2 rounded-xl bg-slate-800 text-white text-xs font-medium hover:bg-slate-700 flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
+                  className="px-3.5 py-2 rounded-xl bg-[#006673] text-white text-xs font-semibold hover:bg-[#004f5a] flex items-center gap-1.5 cursor-pointer whitespace-nowrap transition-colors"
                 >
                   <Plus className="w-3.5 h-3.5" />
                   <span>Add Chapter</span>
@@ -595,7 +595,7 @@ export function ChapterLabPanel({
                 onClick={() => handleDeleteSubject(activeSubject)}
                 title={`Delete subject ${activeSubject.title}`}
                 aria-label={`Delete subject ${activeSubject.title}`}
-                className="p-2 rounded-xl border border-slate-800 text-slate-400 hover:text-rose-400 hover:border-rose-500/40 cursor-pointer"
+                className="p-2 rounded-xl border border-[#BDC9CB] bg-white text-[#6E797B] hover:text-[#D5563E] hover:border-[#D5563E]/50 hover:bg-[#FFDAD3]/35 cursor-pointer transition-colors"
               >
                 <Trash2 className="w-3.5 h-3.5" />
               </button>
@@ -607,20 +607,20 @@ export function ChapterLabPanel({
         {showNewSubject && (
           <form
             onSubmit={handleCreateSubject}
-            className="p-4 sm:p-5 rounded-xl bg-[#090D16] border border-slate-800 space-y-4"
+            className="p-4 sm:p-5 rounded-xl bg-[#F0F4F5] border border-[#BDC9CB] space-y-4"
           >
             <div>
-              <h2 className="font-display text-sm font-semibold text-white">
+              <h2 className="font-display text-sm font-semibold text-[#171C1E]">
                 {subjects.length === 0 ? 'Create Your First Subject From Scratch' : 'Create New Subject'}
               </h2>
-              <p className="text-xs text-slate-400 mt-0.5">
+              <p className="text-xs text-[#3D494B] mt-0.5">
                 Each subject gets its own 3D totem on the student hub and holds chapters, PDF/DOCX blog notes, HTML labs, and auto-graded exams.
               </p>
             </div>
 
             <div className="grid grid-cols-1 md:grid-cols-12 gap-3.5">
               <div className="md:col-span-4">
-                <label htmlFor="subj-title" className="block text-xs text-slate-300 mb-1">
+                <label htmlFor="subj-title" className="block text-xs font-medium text-[#3D494B] mb-1">
                   Subject Title
                 </label>
                 <input
@@ -630,12 +630,12 @@ export function ChapterLabPanel({
                   value={newSubjTitle}
                   onChange={(e) => setNewSubjTitle(e.target.value)}
                   placeholder="e.g. English Grammar, Software Engineering"
-                  className="w-full rounded-xl bg-[#101726] border border-slate-700/80 px-3 py-2 text-xs text-white placeholder:text-slate-500 focus:outline-none focus:border-[#00F5D4]"
+                  className="w-full rounded-xl bg-white border border-[#BDC9CB] px-3 py-2 text-xs text-[#171C1E] placeholder:text-[#6E797B] focus:outline-none focus:border-[#006673]"
                 />
               </div>
 
               <div className="md:col-span-4">
-                <label htmlFor="subj-desc" className="block text-xs text-slate-300 mb-1">
+                <label htmlFor="subj-desc" className="block text-xs font-medium text-[#3D494B] mb-1">
                   Short Description
                 </label>
                 <input
@@ -644,19 +644,19 @@ export function ChapterLabPanel({
                   value={newSubjDesc}
                   onChange={(e) => setNewSubjDesc(e.target.value)}
                   placeholder="e.g. UML modeling, pronouns, or physics labs"
-                  className="w-full rounded-xl bg-[#101726] border border-slate-700/80 px-3 py-2 text-xs text-white placeholder:text-slate-500 focus:outline-none focus:border-[#00F5D4]"
+                  className="w-full rounded-xl bg-white border border-[#BDC9CB] px-3 py-2 text-xs text-[#171C1E] placeholder:text-[#6E797B] focus:outline-none focus:border-[#006673]"
                 />
               </div>
 
               <div className="md:col-span-4">
-                <label htmlFor="subj-theme" className="block text-xs text-slate-300 mb-1">
+                <label htmlFor="subj-theme" className="block text-xs font-medium text-[#3D494B] mb-1">
                   3D Totem Shape
                 </label>
                 <select
                   id="subj-theme"
                   value={newSubjTheme}
                   onChange={(e) => setNewSubjTheme(e.target.value as Subject['icon_theme'])}
-                  className="w-full rounded-xl bg-[#101726] border border-slate-700/80 px-3 py-2 text-xs text-white focus:outline-none focus:border-[#00F5D4]"
+                  className="w-full rounded-xl bg-white border border-[#BDC9CB] px-3 py-2 text-xs text-[#171C1E] focus:outline-none focus:border-[#006673]"
                 >
                   {THEME_OPTIONS.map((opt) => (
                     <option key={opt.value} value={opt.value}>
@@ -669,7 +669,7 @@ export function ChapterLabPanel({
 
             <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
               <div className="flex items-center gap-2">
-                <span className="text-xs text-slate-400">Accent:</span>
+                <span className="text-xs font-medium text-[#3D494B]">Accent:</span>
                 {ACCENT_PRESETS.map((c) => (
                   <button
                     key={c.hex}
@@ -677,7 +677,9 @@ export function ChapterLabPanel({
                     onClick={() => setNewSubjColor(c.hex)}
                     aria-label={`Select ${c.label} accent`}
                     className={`w-6 h-6 rounded-full cursor-pointer transition-transform ${
-                      newSubjColor === c.hex ? 'ring-2 ring-white scale-110' : 'opacity-70 hover:opacity-100'
+                      newSubjColor === c.hex
+                        ? 'ring-2 ring-[#171C1E] ring-offset-2 ring-offset-[#F0F4F5] scale-110'
+                        : 'opacity-75 hover:opacity-100'
                     }`}
                     style={{ backgroundColor: c.hex }}
                   />
@@ -687,7 +689,7 @@ export function ChapterLabPanel({
               <button
                 type="submit"
                 disabled={creatingSubject}
-                className="px-4 py-2 rounded-xl bg-[#00F5D4] text-[#090D16] font-semibold text-xs hover:bg-[#22ffe0] flex items-center gap-1.5 cursor-pointer"
+                className="px-4 py-2 rounded-xl bg-[#006673] text-white font-semibold text-xs hover:bg-[#004f5a] flex items-center gap-1.5 cursor-pointer transition-colors"
               >
                 <Plus className="w-3.5 h-3.5" />
                 <span>{creatingSubject ? 'Creating...' : 'Create Subject'}</span>
@@ -707,8 +709,8 @@ export function ChapterLabPanel({
                 onClick={() => selectChapter(ch)}
                 className={`px-4 py-2.5 rounded-l-xl text-xs font-medium border transition-colors cursor-pointer ${
                   ch.id === selectedChapterId
-                    ? 'bg-[#151E32] border-[#00F5D4]/50 text-white'
-                    : 'bg-[#0D1322] border-slate-800/90 text-slate-400 hover:text-slate-200'
+                    ? 'bg-[#D2F7FF] border-[#006673]/55 text-[#001F24] font-semibold'
+                    : 'bg-white border-[#BDC9CB] text-[#3D494B] hover:bg-[#F0F4F5] hover:text-[#171C1E]'
                 }`}
               >
                 Chapter {ch.chapter_number}: {ch.title}
@@ -717,7 +719,7 @@ export function ChapterLabPanel({
                 type="button"
                 onClick={() => handleDeleteChapter(ch)}
                 aria-label={`Delete chapter ${ch.title}`}
-                className="px-2 py-2.5 rounded-r-xl border border-l-0 border-slate-800/90 bg-[#0D1322] text-slate-500 hover:text-rose-400 cursor-pointer"
+                className="px-2 py-2.5 rounded-r-xl border border-l-0 border-[#BDC9CB] bg-white text-[#6E797B] hover:text-[#D5563E] hover:bg-[#FFDAD3]/35 cursor-pointer transition-colors"
               >
                 <Trash2 className="w-3.5 h-3.5" />
               </button>
@@ -729,10 +731,10 @@ export function ChapterLabPanel({
       {statusMsg && (
         <p
           role="status"
-          className={`text-xs rounded-xl px-4 py-3 border ${
+          className={`text-xs font-medium rounded-xl px-4 py-3 border ${
             statusMsg.type === 'ok'
-              ? 'bg-emerald-950/50 border-emerald-500/30 text-emerald-200'
-              : 'bg-rose-950/50 border-rose-500/30 text-rose-200'
+              ? 'bg-[#D2F7FF]/60 border-[#006673]/30 text-[#001F24]'
+              : 'bg-[#FFDAD3]/75 border-[#D5563E]/40 text-[#5B190E]'
           }`}
         >
           {statusMsg.text}
@@ -741,8 +743,8 @@ export function ChapterLabPanel({
 
       {!activeSubject ? (
         <div className="bento-surface rounded-2xl p-10 text-center space-y-2">
-          <p className="font-display text-base font-semibold text-white">Clean Slate Ready</p>
-          <p className="text-xs text-slate-400 max-w-md mx-auto">
+          <p className="font-display text-base font-semibold text-[#171C1E]">Clean Slate Ready</p>
+          <p className="text-xs text-[#3D494B] max-w-md mx-auto">
             Create your first subject above to start organizing chapters, uploading PDF/Word notes as blog articles, and attaching interactive HTML labs or auto-graded HTML exams.
           </p>
         </div>
@@ -753,19 +755,21 @@ export function ChapterLabPanel({
             <section className="bento-surface rounded-2xl p-6 space-y-4">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div>
-                  <h2 className="font-display text-base font-semibold text-white">
+                  <h2 className="font-display text-base font-semibold text-[#171C1E]">
                     Chapter PDF &amp; Study Notes
                   </h2>
-                  <p className="text-xs text-slate-400 mt-0.5">
+                  <p className="text-xs text-[#3D494B] mt-0.5">
                     Upload a full PDF to display it exactly as provided (view-only, no download for students).
                   </p>
                 </div>
-                <div className="flex items-center gap-1 p-1 rounded-lg bg-[#090D16] border border-slate-800">
+                <div className="flex items-center gap-1 p-1 rounded-xl bg-[#F0F4F5] border border-[#BDC9CB]">
                   <button
                     type="button"
                     onClick={() => setNoteViewMode('blog')}
-                    className={`px-2.5 py-1 rounded text-xs cursor-pointer ${
-                      noteViewMode === 'blog' ? 'bg-slate-800 text-white font-medium' : 'text-slate-400'
+                    className={`px-2.5 py-1 rounded-lg text-xs cursor-pointer transition-colors ${
+                      noteViewMode === 'blog'
+                        ? 'bg-[#006673] text-white font-semibold'
+                        : 'text-[#3D494B] hover:text-[#171C1E]'
                     }`}
                   >
                     {isPdfDocument(activeChapter.notes_source_file) ? 'PDF View' : 'Blog View'}
@@ -773,8 +777,10 @@ export function ChapterLabPanel({
                   <button
                     type="button"
                     onClick={() => setNoteViewMode('edit')}
-                    className={`px-2.5 py-1 rounded text-xs cursor-pointer ${
-                      noteViewMode === 'edit' ? 'bg-slate-800 text-white font-medium' : 'text-slate-400'
+                    className={`px-2.5 py-1 rounded-lg text-xs cursor-pointer transition-colors ${
+                      noteViewMode === 'edit'
+                        ? 'bg-[#006673] text-white font-semibold'
+                        : 'text-[#3D494B] hover:text-[#171C1E]'
                     }`}
                   >
                     Edit Text
@@ -785,25 +791,25 @@ export function ChapterLabPanel({
               {/* Full PDF / DOCX Upload Dropzone (up to 500 MB chunked) */}
               <div className="space-y-2">
                 <div className="flex items-center gap-2">
-                  <label className="flex-1 min-w-0 flex items-center justify-between gap-3 p-3.5 rounded-xl border border-dashed border-[#00F5D4]/45 bg-[#090D16] hover:bg-[#00F5D4]/5 transition-colors cursor-pointer">
+                  <label className="flex-1 min-w-0 flex items-center justify-between gap-3 p-3.5 rounded-xl border border-dashed border-[#006673]/50 bg-[#F0F4F5] hover:bg-[#D2F7FF]/40 transition-colors cursor-pointer">
                     <div className="flex items-center gap-3 min-w-0">
-                      <div className="w-9 h-9 rounded-lg bg-[#00F5D4]/12 text-[#00F5D4] flex items-center justify-center shrink-0">
+                      <div className="w-9 h-9 rounded-lg bg-[#D2F7FF] text-[#006673] flex items-center justify-center shrink-0">
                         <FileUp className="w-4 h-4" />
                       </div>
                       <div className="min-w-0">
-                        <p className="text-xs font-semibold text-white">
+                        <p className="text-xs font-semibold text-[#171C1E]">
                           {uploadingNoteDoc && noteUploadProgress
                             ? `Uploading... ${noteUploadProgress.percent}% (${formatFileSize(noteUploadProgress.uploadedBytes)} / ${formatFileSize(noteUploadProgress.totalBytes)})`
                             : 'Upload Full PDF (or DOCX / MD)'}
                         </p>
-                        <p className="text-[11px] text-slate-400 truncate">
+                        <p className="text-[11px] text-[#3D494B] truncate">
                           {activeChapter.notes_source_file
                             ? `Published: ${activeChapter.notes_source_file.file_name}`
                             : 'PDFs render page-for-page with downloads disabled (up to 500 MB)'}
                         </p>
                       </div>
                     </div>
-                    <span className="px-3 py-1.5 rounded-lg bg-[#00F5D4] text-[#090D16] font-semibold text-[11px] shrink-0">
+                    <span className="px-3 py-1.5 rounded-lg bg-[#006673] text-white font-semibold text-[11px] shrink-0">
                       {uploadingNoteDoc ? `${noteUploadProgress?.percent ?? 0}%` : 'Choose File'}
                     </span>
                     <input
@@ -821,7 +827,7 @@ export function ChapterLabPanel({
                       onClick={handleRemoveNoteFile}
                       title="Remove uploaded PDF"
                       aria-label="Remove uploaded PDF"
-                      className="p-3 rounded-xl border border-slate-800 text-slate-400 hover:text-rose-400 hover:border-rose-500/40 cursor-pointer shrink-0"
+                      className="p-3 rounded-xl border border-[#BDC9CB] bg-white text-[#6E797B] hover:text-[#D5563E] hover:border-[#D5563E]/50 hover:bg-[#FFDAD3]/35 cursor-pointer shrink-0 transition-colors"
                     >
                       <Trash2 className="w-4 h-4" />
                     </button>
@@ -834,10 +840,10 @@ export function ChapterLabPanel({
                     aria-valuenow={noteUploadProgress.percent}
                     aria-valuemin={0}
                     aria-valuemax={100}
-                    className="w-full h-1.5 rounded-full bg-slate-800 overflow-hidden"
+                    className="w-full h-1.5 rounded-full bg-[#EAEFF0] overflow-hidden"
                   >
                     <div
-                      className="h-full bg-[#00F5D4] transition-all duration-150"
+                      className="h-full bg-[#006673] transition-all duration-150"
                       style={{ width: `${Math.max(4, noteUploadProgress.percent)}%` }}
                     />
                   </div>
@@ -845,7 +851,7 @@ export function ChapterLabPanel({
               </div>
 
               <div>
-                <label htmlFor="chap-title" className="block text-xs text-slate-400 mb-1">
+                <label htmlFor="chap-title" className="block text-xs font-medium text-[#3D494B] mb-1">
                   Chapter Title
                 </label>
                 <input
@@ -853,7 +859,7 @@ export function ChapterLabPanel({
                   type="text"
                   value={titleDraft}
                   onChange={(e) => setTitleDraft(e.target.value)}
-                  className="w-full rounded-xl bg-[#090D16] border border-slate-800 px-3.5 py-2 text-sm text-white focus:outline-none focus:border-[#00F5D4]"
+                  className="w-full rounded-xl bg-[#F0F4F5] border border-[#BDC9CB] px-3.5 py-2 text-sm text-[#171C1E] focus:outline-none focus:border-[#006673] focus:bg-white"
                 />
               </div>
 
@@ -867,7 +873,7 @@ export function ChapterLabPanel({
                     maxHeightClass="max-h-[460px]"
                   />
                 ) : (
-                  <div className="min-h-[260px] max-h-[420px] overflow-y-auto rounded-xl bg-[#090D16] border border-slate-800 p-5">
+                  <div className="min-h-[260px] max-h-[420px] overflow-y-auto rounded-xl bg-[#F6FAFB] border border-[#BDC9CB] p-5">
                     <NoteBlogArticle
                       title={titleDraft || activeChapter.title}
                       chapterNumber={activeChapter.chapter_number}
@@ -883,7 +889,7 @@ export function ChapterLabPanel({
                   value={notesDraft}
                   onChange={(e) => setNotesDraft(e.target.value)}
                   placeholder="# Chapter Heading&#10;&#10;Write optional text notes or upload a full PDF above..."
-                  className="w-full rounded-xl bg-[#090D16] border border-slate-800 p-3.5 text-xs font-mono text-slate-200 leading-relaxed focus:outline-none focus:border-[#00F5D4]"
+                  className="w-full rounded-xl bg-[#F0F4F5] border border-[#BDC9CB] p-3.5 text-xs font-mono text-[#171C1E] placeholder:text-[#6E797B] leading-relaxed focus:outline-none focus:border-[#006673] focus:bg-white"
                 />
               )}
 
@@ -891,7 +897,7 @@ export function ChapterLabPanel({
                 type="button"
                 onClick={handleSaveChapterNotes}
                 disabled={savingNotes}
-                className="w-full py-2.5 px-4 rounded-xl bg-[#00F5D4] text-[#090D16] font-semibold text-xs hover:bg-[#22ffe0] transition-colors flex items-center justify-center gap-2 cursor-pointer"
+                className="w-full py-2.5 px-4 rounded-xl bg-[#006673] text-white font-semibold text-xs hover:bg-[#004f5a] transition-colors flex items-center justify-center gap-2 cursor-pointer"
               >
                 <Save className="w-4 h-4" />
                 <span>{savingNotes ? 'Saving...' : 'Save Chapter Settings'}</span>
@@ -902,17 +908,17 @@ export function ChapterLabPanel({
             <section className="bento-surface rounded-2xl p-6 space-y-4">
               <div className="flex items-center justify-between gap-2">
                 <div>
-                  <h3 className="font-display text-base font-semibold text-white">
+                  <h3 className="font-display text-base font-semibold text-[#171C1E]">
                     Extra Reference Files
                   </h3>
-                  <p className="text-xs text-slate-400 mt-0.5">
+                  <p className="text-xs text-[#3D494B] mt-0.5">
                     {driveConfigured
                       ? 'Stored in Google Drive · View-only (up to 500 MB)'
                       : 'View-only for students · Downloads disabled (up to 500 MB)'}
                   </p>
                 </div>
-                <label className="px-3.5 py-2 rounded-xl bg-slate-800 text-xs font-medium text-white hover:bg-slate-700 flex items-center gap-1.5 cursor-pointer shrink-0">
-                  <Upload className="w-3.5 h-3.5 text-[#00F5D4]" />
+                <label className="px-3.5 py-2 rounded-xl bg-[#D2F7FF] border border-[#006673]/30 text-xs font-semibold text-[#001F24] hover:bg-[#006673] hover:text-white flex items-center gap-1.5 cursor-pointer shrink-0 transition-colors">
+                  <Upload className="w-3.5 h-3.5" />
                   <span>
                     {uploadingFile && fileUploadProgress
                       ? `Uploading ${fileUploadProgress.percent}%`
@@ -930,16 +936,16 @@ export function ChapterLabPanel({
 
               {uploadingFile && fileUploadProgress && (
                 <div className="space-y-1">
-                  <div className="flex justify-between text-[11px] font-mono text-slate-400">
+                  <div className="flex justify-between text-[11px] font-mono text-[#3D494B]">
                     <span>Uploading reference file...</span>
                     <span>
                       {formatFileSize(fileUploadProgress.uploadedBytes)} /{' '}
                       {formatFileSize(fileUploadProgress.totalBytes)}
                     </span>
                   </div>
-                  <div className="w-full h-1.5 rounded-full bg-slate-800 overflow-hidden">
+                  <div className="w-full h-1.5 rounded-full bg-[#EAEFF0] overflow-hidden">
                     <div
-                      className="h-full bg-[#00F5D4] transition-all duration-150"
+                      className="h-full bg-[#006673] transition-all duration-150"
                       style={{ width: `${Math.max(4, fileUploadProgress.percent)}%` }}
                     />
                   </div>
@@ -947,23 +953,23 @@ export function ChapterLabPanel({
               )}
 
               {activeChapter.drive_files_json.length === 0 ? (
-                <p className="text-xs text-slate-500 py-4 text-center border border-dashed border-slate-800 rounded-xl">
+                <p className="text-xs text-[#6E797B] py-4 text-center border border-dashed border-[#BDC9CB] bg-[#F6FAFB] rounded-xl">
                   Attach extra reference PDFs or handouts here (students can view without downloading).
                 </p>
               ) : (
-                <ul className="divide-y divide-slate-800/80">
+                <ul className="divide-y divide-[#EAEFF0]">
                   {activeChapter.drive_files_json.map((f) => (
                     <li key={f.file_id} className="py-2.5 flex items-center justify-between gap-3">
                       <div className="flex items-center gap-2.5 min-w-0">
-                        <FileText className="w-4 h-4 text-[#00F5D4] shrink-0" />
-                        <span className="text-xs text-slate-200 truncate">{f.file_name}</span>
+                        <FileText className="w-4 h-4 text-[#D5563E] shrink-0" />
+                        <span className="text-xs font-medium text-[#171C1E] truncate">{f.file_name}</span>
                       </div>
                       <div className="flex items-center gap-1.5 shrink-0">
                         <button
                           type="button"
                           onClick={() => handleOpenFile(f.file_id, f.file_name)}
                           aria-label={`Download ${f.file_name}`}
-                          className="p-1.5 rounded-lg border border-slate-800 text-slate-300 hover:text-[#00F5D4] cursor-pointer"
+                          className="p-1.5 rounded-lg border border-[#BDC9CB] bg-white text-[#3D494B] hover:text-[#006673] hover:border-[#006673]/50 cursor-pointer transition-colors"
                         >
                           <Download className="w-3.5 h-3.5" />
                         </button>
@@ -971,7 +977,7 @@ export function ChapterLabPanel({
                           type="button"
                           onClick={() => handleRemoveFile(f.file_id)}
                           aria-label={`Remove ${f.file_name}`}
-                          className="p-1.5 rounded-lg border border-slate-800 text-slate-400 hover:text-rose-400 cursor-pointer"
+                          className="p-1.5 rounded-lg border border-[#BDC9CB] bg-white text-[#6E797B] hover:text-[#D5563E] hover:border-[#D5563E]/50 cursor-pointer transition-colors"
                         >
                           <Trash2 className="w-3.5 h-3.5" />
                         </button>
@@ -986,15 +992,15 @@ export function ChapterLabPanel({
           {/* Right: Interactive HTML Lab & Interactive HTML Exam Studio */}
           <section className="xl:col-span-7 bento-surface rounded-2xl p-6 space-y-5">
             {/* Mode Switcher: Interactive Lab | Auto-Graded HTML Exam */}
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-4 border-b border-slate-800/80">
-              <div className="grid grid-cols-2 sm:flex items-center gap-1 p-1 rounded-xl bg-[#090D16] border border-slate-800">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-4 border-b border-[#EAEFF0]">
+              <div className="grid grid-cols-2 sm:flex items-center gap-1 p-1 rounded-xl bg-[#F0F4F5] border border-[#BDC9CB]">
                 <button
                   type="button"
                   onClick={() => setStudioTab('lab')}
                   className={`px-3.5 py-2 rounded-lg text-xs font-medium flex items-center justify-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap ${
                     studioTab === 'lab'
-                      ? 'bg-[#00F5D4] text-[#090D16] font-semibold'
-                      : 'text-slate-400 hover:text-white'
+                      ? 'bg-[#006673] text-white font-semibold shadow-sm'
+                      : 'text-[#3D494B] hover:text-[#171C1E]'
                   }`}
                 >
                   <FlaskConical className="w-3.5 h-3.5" />
@@ -1005,8 +1011,8 @@ export function ChapterLabPanel({
                   onClick={() => setStudioTab('exam')}
                   className={`px-3.5 py-2 rounded-lg text-xs font-medium flex items-center justify-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap ${
                     studioTab === 'exam'
-                      ? 'bg-[#7B2CBF] text-white font-semibold'
-                      : 'text-slate-400 hover:text-white'
+                      ? 'bg-[#D5563E] text-white font-semibold shadow-sm'
+                      : 'text-[#3D494B] hover:text-[#171C1E]'
                   }`}
                 >
                   <Code2 className="w-3.5 h-3.5" />
@@ -1019,10 +1025,10 @@ export function ChapterLabPanel({
                   <button
                     type="button"
                     onClick={() => setShowAiGenerator((v) => !v)}
-                    className={`px-3 py-2 rounded-xl border text-xs font-medium flex items-center gap-1.5 cursor-pointer whitespace-nowrap transition-colors ${
+                    className={`px-3 py-2 rounded-xl border text-xs font-semibold flex items-center gap-1.5 cursor-pointer whitespace-nowrap transition-colors ${
                       showAiGenerator
-                        ? 'border-[#9D4EDD] bg-[#7B2CBF]/25 text-[#e9d5ff]'
-                        : 'border-slate-700 text-slate-300 hover:border-[#9D4EDD]/60'
+                        ? 'border-[#CA8A04]/60 bg-[#FFF56C] text-[#353200]'
+                        : 'border-[#BDC9CB] bg-white text-[#171C1E] hover:border-[#006673]/50 hover:bg-[#F0F4F5]'
                     }`}
                   >
                     <Wand2 className="w-3.5 h-3.5" />
@@ -1032,7 +1038,7 @@ export function ChapterLabPanel({
                     <button
                       type="button"
                       onClick={() => handleClearHtml('lab')}
-                      className="p-2 rounded-xl border border-slate-800 text-slate-400 hover:text-rose-400 cursor-pointer"
+                      className="p-2 rounded-xl border border-[#BDC9CB] bg-white text-[#6E797B] hover:text-[#D5563E] hover:border-[#D5563E]/50 cursor-pointer transition-colors"
                       aria-label="Remove lab"
                       title="Remove interactive lab"
                     >
@@ -1045,7 +1051,7 @@ export function ChapterLabPanel({
                   <button
                     type="button"
                     onClick={() => handleClearHtml('exam')}
-                    className="px-3 py-2 rounded-xl border border-rose-500/30 text-xs text-rose-300 hover:bg-rose-950/40 flex items-center gap-1.5 cursor-pointer"
+                    className="px-3 py-2 rounded-xl border border-[#D5563E]/40 bg-[#FFDAD3]/45 text-xs font-semibold text-[#5B190E] hover:bg-[#FFDAD3] flex items-center gap-1.5 cursor-pointer transition-colors"
                   >
                     <Trash2 className="w-3.5 h-3.5" />
                     <span>Remove HTML Exam</span>
@@ -1057,25 +1063,25 @@ export function ChapterLabPanel({
             {studioTab === 'lab' ? (
               <div className="space-y-4">
                 {/* Direct HTML Lab Upload */}
-                <label className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-4 rounded-xl border border-dashed border-slate-700 bg-[#090D16] hover:border-[#00F5D4]/60 transition-colors cursor-pointer">
+                <label className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-4 rounded-xl border border-dashed border-[#006673]/45 bg-[#F0F4F5] hover:bg-[#D2F7FF]/35 transition-colors cursor-pointer">
                   <div className="flex items-center gap-3 min-w-0">
-                    <div className="w-9 h-9 rounded-lg bg-[#00F5D4]/12 text-[#00F5D4] flex items-center justify-center shrink-0">
+                    <div className="w-9 h-9 rounded-lg bg-[#D2F7FF] text-[#006673] flex items-center justify-center shrink-0">
                       <Upload className="w-4 h-4" />
                     </div>
                     <div className="min-w-0">
-                      <p className="text-xs font-semibold text-white">
+                      <p className="text-xs font-semibold text-[#171C1E]">
                         {uploadingLabHtml
                           ? 'Uploading HTML lab...'
                           : 'Upload Interactive Lab (.html)'}
                       </p>
-                      <p className="text-[11px] text-slate-400 truncate">
+                      <p className="text-[11px] text-[#3D494B] truncate">
                         {activeChapter.lab_source_name
                           ? `Published: ${activeChapter.lab_source_name}`
                           : 'Upload any interactive HTML visual, diagram, or simulation file'}
                       </p>
                     </div>
                   </div>
-                  <span className="px-3.5 py-2 rounded-lg bg-slate-800 text-white text-xs font-medium hover:bg-slate-700 shrink-0 text-center">
+                  <span className="px-3.5 py-2 rounded-lg bg-[#006673] text-white text-xs font-semibold hover:bg-[#004f5a] shrink-0 text-center">
                     Upload .html Lab
                   </span>
                   <input
@@ -1089,17 +1095,17 @@ export function ChapterLabPanel({
 
                 {/* Optional AI Interactive Lab Generator */}
                 {showAiGenerator && (
-                  <div className="p-4 rounded-xl bg-[#090D16] border border-[#9D4EDD]/35 space-y-3">
+                  <div className="p-4 rounded-xl bg-[#FFF56C]/35 border border-[#CA8A04]/40 space-y-3">
                     <div className="flex items-center justify-between gap-2">
-                      <span className="text-xs font-semibold text-[#e9d5ff] flex items-center gap-1.5">
-                        <Sparkles className="w-3.5 h-3.5 text-[#9D4EDD]" />
+                      <span className="text-xs font-semibold text-[#353200] flex items-center gap-1.5">
+                        <Sparkles className="w-3.5 h-3.5 text-[#666000]" />
                         <span>Optional Gemini AI Lab Generator</span>
                       </span>
                       <button
                         type="button"
                         onClick={handlePublishLab}
                         disabled={publishingLab || !labHtmlDraft.trim()}
-                        className="px-3 py-1.5 rounded-lg bg-[#00F5D4] text-[#090D16] font-semibold text-[11px] hover:bg-[#22ffe0] disabled:opacity-50 flex items-center gap-1 cursor-pointer"
+                        className="px-3 py-1.5 rounded-lg bg-[#006673] text-white font-semibold text-[11px] hover:bg-[#004f5a] disabled:opacity-50 flex items-center gap-1 cursor-pointer transition-colors"
                       >
                         <CheckCircle2 className="w-3.5 h-3.5" />
                         <span>{publishingLab ? 'Publishing...' : 'Publish to Chapter'}</span>
@@ -1112,13 +1118,13 @@ export function ChapterLabPanel({
                         value={conceptPrompt}
                         onChange={(e) => setConceptPrompt(e.target.value)}
                         placeholder="Describe a simulation or leave blank to generate from chapter notes..."
-                        className="flex-1 rounded-xl bg-[#101726] border border-slate-800 px-3 py-2 text-xs text-white placeholder:text-slate-500 focus:outline-none focus:border-[#9D4EDD]"
+                        className="flex-1 rounded-xl bg-white border border-[#BDC9CB] px-3 py-2 text-xs text-[#171C1E] placeholder:text-[#6E797B] focus:outline-none focus:border-[#006673]"
                       />
                       <button
                         type="button"
                         onClick={() => handleGenerateLab(false)}
                         disabled={generatingLab}
-                        className="px-4 py-2 rounded-xl bg-[#7B2CBF] text-white font-semibold text-xs hover:bg-[#9D4EDD] flex items-center justify-center gap-1.5 disabled:opacity-60 cursor-pointer whitespace-nowrap"
+                        className="px-4 py-2 rounded-xl bg-[#D5563E] text-white font-semibold text-xs hover:bg-[#b84630] flex items-center justify-center gap-1.5 disabled:opacity-60 cursor-pointer whitespace-nowrap transition-colors"
                       >
                         <Sparkles className="w-3.5 h-3.5" />
                         <span>{generatingLab ? 'Generating...' : 'Generate Lab'}</span>
@@ -1132,13 +1138,13 @@ export function ChapterLabPanel({
                           value={refinePrompt}
                           onChange={(e) => setRefinePrompt(e.target.value)}
                           placeholder="Refine with prompt (e.g., Add reset button or step controls)..."
-                          className="flex-1 rounded-xl bg-[#101726] border border-slate-800 px-3 py-2 text-xs text-white placeholder:text-slate-500 focus:outline-none focus:border-[#00F5D4]"
+                          className="flex-1 rounded-xl bg-white border border-[#BDC9CB] px-3 py-2 text-xs text-[#171C1E] placeholder:text-[#6E797B] focus:outline-none focus:border-[#006673]"
                         />
                         <button
                           type="button"
                           onClick={() => handleGenerateLab(true)}
                           disabled={generatingLab}
-                          className="px-3.5 py-2 rounded-xl border border-[#9D4EDD]/60 text-[#d8b4fe] text-xs font-medium hover:bg-[#7B2CBF]/25 flex items-center justify-center gap-1.5 disabled:opacity-60 cursor-pointer whitespace-nowrap"
+                          className="px-3.5 py-2 rounded-xl border border-[#006673]/50 bg-white text-[#006673] text-xs font-semibold hover:bg-[#D2F7FF]/50 flex items-center justify-center gap-1.5 disabled:opacity-60 cursor-pointer whitespace-nowrap transition-colors"
                         >
                           <RefreshCw className={`w-3.5 h-3.5 ${generatingLab ? 'animate-spin' : ''}`} />
                           <span>Refine</span>
@@ -1152,11 +1158,11 @@ export function ChapterLabPanel({
                 <div
                   className={
                     expandedPreview === 'lab'
-                      ? 'fixed inset-0 z-50 bg-[#090D16] flex flex-col p-4 gap-3'
-                      : 'rounded-xl border border-slate-800 overflow-hidden bg-[#070B13]'
+                      ? 'fixed inset-0 z-50 bg-[#F6FAFB] flex flex-col p-4 gap-3'
+                      : 'rounded-xl border border-[#BDC9CB] overflow-hidden bg-white'
                   }
                 >
-                  <div className="px-4 py-2.5 border-b border-slate-800/90 flex items-center justify-between text-xs text-slate-400">
+                  <div className="px-4 py-2.5 border-b border-[#EAEFF0] bg-[#F0F4F5] flex items-center justify-between text-xs font-medium text-[#3D494B]">
                     <span>
                       Live Lab Preview{activeChapter.lab_source_name ? ` · ${activeChapter.lab_source_name}` : ''}
                     </span>
@@ -1164,7 +1170,7 @@ export function ChapterLabPanel({
                       <button
                         type="button"
                         onClick={() => setExpandedPreview((p) => (p === 'lab' ? null : 'lab'))}
-                        className="text-slate-300 hover:text-[#00F5D4] flex items-center gap-1 cursor-pointer"
+                        className="text-[#006673] hover:text-[#004f5a] font-semibold flex items-center gap-1 cursor-pointer"
                       >
                         {expandedPreview === 'lab' ? (
                           <>
@@ -1185,15 +1191,17 @@ export function ChapterLabPanel({
                       title={`Interactive lab preview for ${activeChapter.title}`}
                       sandbox="allow-scripts"
                       srcDoc={bridgedLabPreview}
-                      className={`w-full border-0 bg-[#090D16] ${
-                        expandedPreview === 'lab' ? 'flex-1 rounded-xl' : 'h-[480px]'
+                      className={`w-full border-0 bg-white ${
+                        expandedPreview === 'lab' ? 'flex-1 rounded-xl border border-[#BDC9CB]' : 'h-[480px]'
                       }`}
                     />
                   ) : (
-                    <div className="h-[340px] flex flex-col items-center justify-center text-center p-6 gap-2">
-                      <BookOpen className="w-6 h-6 text-slate-600" />
-                      <p className="text-sm font-medium text-slate-300">No interactive lab attached</p>
-                      <p className="text-xs text-slate-500 max-w-sm">
+                    <div className="h-[340px] flex flex-col items-center justify-center text-center p-6 gap-2 bg-[#F6FAFB]">
+                      <div className="w-11 h-11 rounded-xl bg-[#D2F7FF] text-[#006673] flex items-center justify-center mb-1">
+                        <BookOpen className="w-5 h-5" />
+                      </div>
+                      <p className="text-sm font-semibold text-[#171C1E]">No interactive lab attached</p>
+                      <p className="text-xs text-[#3D494B] max-w-sm">
                         Upload an interactive .html file above or toggle the optional AI Lab Generator to create one. Chapters also work cleanly with blog notes alone.
                       </p>
                     </div>
@@ -1203,19 +1211,19 @@ export function ChapterLabPanel({
             ) : (
               <div className="space-y-4">
                 {/* Upload Interactive HTML Exam */}
-                <div className="p-4 rounded-xl bg-[#090D16] border border-slate-800 space-y-3.5">
+                <div className="p-4 rounded-xl bg-[#F0F4F5] border border-[#BDC9CB] space-y-3.5">
                   <div>
-                    <h3 className="font-display text-sm font-semibold text-white">
+                    <h3 className="font-display text-sm font-semibold text-[#171C1E]">
                       Upload Interactive HTML Exam / Quiz Dashboard
                     </h3>
-                    <p className="text-xs text-slate-400 mt-0.5">
+                    <p className="text-xs text-[#3D494B] mt-0.5">
                       Upload any standalone HTML quiz or mastery dashboard. Scores, accuracy %, and XP sync automatically to the student’s dashboard and your Gradebook as they answer.
                     </p>
                   </div>
 
                   <div className="grid grid-cols-1 sm:grid-cols-12 gap-3">
                     <div className="sm:col-span-8">
-                      <label htmlFor="exam-title" className="block text-[11px] text-slate-400 mb-1">
+                      <label htmlFor="exam-title" className="block text-[11px] font-medium text-[#3D494B] mb-1">
                         Exam Title (optional — auto-detected from HTML)
                       </label>
                       <input
@@ -1224,11 +1232,11 @@ export function ChapterLabPanel({
                         value={examTitleInput}
                         onChange={(e) => setExamTitleInput(e.target.value)}
                         placeholder="e.g. Pronoun Mastery Assessment"
-                        className="w-full rounded-xl bg-[#101726] border border-slate-700/80 px-3 py-2 text-xs text-white placeholder:text-slate-500 focus:outline-none focus:border-[#9D4EDD]"
+                        className="w-full rounded-xl bg-white border border-[#BDC9CB] px-3 py-2 text-xs text-[#171C1E] placeholder:text-[#6E797B] focus:outline-none focus:border-[#D5563E]"
                       />
                     </div>
                     <div className="sm:col-span-4">
-                      <label htmlFor="exam-max" className="block text-[11px] text-slate-400 mb-1">
+                      <label htmlFor="exam-max" className="block text-[11px] font-medium text-[#3D494B] mb-1">
                         Scale to Max Marks (0 = auto)
                       </label>
                       <input
@@ -1238,30 +1246,30 @@ export function ChapterLabPanel({
                         max={1000}
                         value={examMaxMarksInput}
                         onChange={(e) => setExamMaxMarksInput(e.target.value)}
-                        className="w-full rounded-xl bg-[#101726] border border-slate-700/80 px-3 py-2 text-xs font-mono text-white focus:outline-none focus:border-[#9D4EDD]"
+                        className="w-full rounded-xl bg-white border border-[#BDC9CB] px-3 py-2 text-xs font-mono text-[#171C1E] focus:outline-none focus:border-[#D5563E]"
                       />
                     </div>
                   </div>
 
-                  <label className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-3.5 rounded-xl border border-dashed border-[#9D4EDD]/50 bg-[#101726]/70 hover:bg-[#7B2CBF]/15 transition-colors cursor-pointer">
+                  <label className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-3.5 rounded-xl border border-dashed border-[#D5563E]/55 bg-white hover:bg-[#FFDAD3]/35 transition-colors cursor-pointer">
                     <div className="flex items-center gap-3 min-w-0">
-                      <div className="w-9 h-9 rounded-lg bg-[#7B2CBF]/25 text-[#e9d5ff] flex items-center justify-center shrink-0">
+                      <div className="w-9 h-9 rounded-lg bg-[#FFDAD3] text-[#D5563E] flex items-center justify-center shrink-0">
                         <Upload className="w-4 h-4" />
                       </div>
                       <div className="min-w-0">
-                        <p className="text-xs font-semibold text-white">
+                        <p className="text-xs font-semibold text-[#171C1E]">
                           {uploadingExamHtml
                             ? 'Publishing HTML exam...'
                             : 'Choose Interactive Exam File (.html)'}
                         </p>
-                        <p className="text-[11px] text-slate-400 truncate">
+                        <p className="text-[11px] text-[#3D494B] truncate">
                           {activeChapter.exam_source_name
                             ? `Active exam: ${activeChapter.exam_source_name}`
                             : 'Auto-captures score & accuracy from interactive quiz dashboards'}
                         </p>
                       </div>
                     </div>
-                    <span className="px-3.5 py-2 rounded-lg bg-[#7B2CBF] text-white text-xs font-semibold shrink-0 text-center">
+                    <span className="px-3.5 py-2 rounded-lg bg-[#D5563E] text-white text-xs font-semibold shrink-0 text-center">
                       Upload .html Exam
                     </span>
                     <input
@@ -1278,11 +1286,11 @@ export function ChapterLabPanel({
                 <div
                   className={
                     expandedPreview === 'exam'
-                      ? 'fixed inset-0 z-50 bg-[#090D16] flex flex-col p-4 gap-3'
-                      : 'rounded-xl border border-slate-800 overflow-hidden bg-[#070B13]'
+                      ? 'fixed inset-0 z-50 bg-[#F6FAFB] flex flex-col p-4 gap-3'
+                      : 'rounded-xl border border-[#BDC9CB] overflow-hidden bg-white'
                   }
                 >
-                  <div className="px-4 py-2.5 border-b border-slate-800/90 flex items-center justify-between text-xs text-slate-400">
+                  <div className="px-4 py-2.5 border-b border-[#EAEFF0] bg-[#F0F4F5] flex items-center justify-between text-xs font-medium text-[#3D494B]">
                     <span>
                       HTML Exam Preview
                       {activeChapter.exam_html_title ? ` · ${activeChapter.exam_html_title}` : ''}
@@ -1291,7 +1299,7 @@ export function ChapterLabPanel({
                       <button
                         type="button"
                         onClick={() => setExpandedPreview((p) => (p === 'exam' ? null : 'exam'))}
-                        className="text-slate-300 hover:text-[#00F5D4] flex items-center gap-1 cursor-pointer"
+                        className="text-[#006673] hover:text-[#004f5a] font-semibold flex items-center gap-1 cursor-pointer"
                       >
                         {expandedPreview === 'exam' ? (
                           <>
@@ -1313,14 +1321,16 @@ export function ChapterLabPanel({
                       sandbox="allow-scripts"
                       srcDoc={bridgedExamPreview}
                       className={`w-full border-0 bg-white ${
-                        expandedPreview === 'exam' ? 'flex-1 rounded-xl' : 'h-[500px]'
+                        expandedPreview === 'exam' ? 'flex-1 rounded-xl border border-[#BDC9CB]' : 'h-[500px]'
                       }`}
                     />
                   ) : (
-                    <div className="h-[300px] flex flex-col items-center justify-center text-center p-6 gap-2">
-                      <Code2 className="w-6 h-6 text-slate-600" />
-                      <p className="text-sm font-medium text-slate-300">No HTML exam uploaded yet</p>
-                      <p className="text-xs text-slate-500 max-w-sm">
+                    <div className="h-[300px] flex flex-col items-center justify-center text-center p-6 gap-2 bg-[#F6FAFB]">
+                      <div className="w-11 h-11 rounded-xl bg-[#FFDAD3] text-[#D5563E] flex items-center justify-center mb-1">
+                        <Code2 className="w-5 h-5" />
+                      </div>
+                      <p className="text-sm font-semibold text-[#171C1E]">No HTML exam uploaded yet</p>
+                      <p className="text-xs text-[#3D494B] max-w-sm">
                         Upload an interactive HTML quiz file above. Until then, students can still use the built-in Gemini AI Practice Exam for this chapter.
                       </p>
                     </div>
@@ -1332,10 +1342,10 @@ export function ChapterLabPanel({
         </div>
       ) : (
         <div className="bento-surface rounded-2xl p-10 text-center space-y-2">
-          <p className="font-display text-base font-semibold text-white">
+          <p className="font-display text-base font-semibold text-[#171C1E]">
             No chapters in {activeSubject.title} yet
           </p>
-          <p className="text-xs text-slate-400">
+          <p className="text-xs text-[#3D494B]">
             Enter a chapter title in the bar above and click “Add Chapter” to upload PDF/DOCX blog notes, HTML labs, or auto-graded HTML exams.
           </p>
         </div>

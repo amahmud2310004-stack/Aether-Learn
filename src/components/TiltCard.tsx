@@ -12,7 +12,7 @@ interface TiltCardProps {
 export function TiltCard({
   children,
   className = '',
-  accentColor = '#00F5D4',
+  accentColor = '#006673',
 }: TiltCardProps) {
   const cardRef = useRef<HTMLDivElement | null>(null);
   const [transform, setTransform] = useState('perspective(900px) rotateX(0deg) rotateY(0deg)');
@@ -28,10 +28,10 @@ export function TiltCard({
     const rect = el.getBoundingClientRect();
     const px = (e.clientX - rect.left) / rect.width;
     const py = (e.clientY - rect.top) / rect.height;
-    const rotY = (px - 0.5) * 9;
-    const rotX = (0.5 - py) * 9;
+    const rotY = (px - 0.5) * 7;
+    const rotX = (0.5 - py) * 7;
     setTransform(`perspective(900px) rotateX(${rotX.toFixed(2)}deg) rotateY(${rotY.toFixed(2)}deg) translateY(-2px)`);
-    setGlare({ x: px * 100, y: py * 100, opacity: 0.14 });
+    setGlare({ x: px * 100, y: py * 100, opacity: 0.1 });
   };
 
   const handleLeave = () => {
@@ -52,7 +52,7 @@ export function TiltCard({
         className="pointer-events-none absolute inset-0 transition-opacity duration-200"
         style={{
           opacity: glare.opacity,
-          background: `radial-gradient(circle at ${glare.x}% ${glare.y}%, ${accentColor}55, transparent 62%)`,
+          background: `radial-gradient(circle at ${glare.x}% ${glare.y}%, ${accentColor}44, transparent 62%)`,
         }}
       />
       <div className="relative z-10 h-full">{children}</div>
