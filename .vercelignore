@@ -1,0 +1,5 @@
+data/
+server/
+server.ts
+.playwright-cli/
+*.test.ts

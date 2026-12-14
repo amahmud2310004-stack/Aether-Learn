@@ -18,6 +18,8 @@ import time
 import urllib.error
 import urllib.parse
 import urllib.request
+import xml.etree.ElementTree as ET
+import zipfile
 from typing import Any
 
 import bcrypt
@@ -28,10 +30,6 @@ from flask_sqlalchemy import SQLAlchemy
 from sqlalchemy import inspect as sa_inspect, text as sa_text
 from google import genai
 from google.genai import types as genai_types
-from google.auth.transport.requests import Request as GoogleAuthRequest
-from google.oauth2.credentials import Credentials
-from googleapiclient.discovery import build
-from googleapiclient.http import MediaIoBaseDownload, MediaIoBaseUpload
 from werkzeug.exceptions import HTTPException
 from werkzeug.utils import secure_filename
 
@@ -360,54 +358,100 @@ def _get_drive_http_session():
         return None
 
 
-def _get_drive_credentials() -> Credentials:
+def _get_drive_access_token(force_refresh: bool = False) -> str:
+    """Exchange Google OAuth refresh token for a cached Drive access token via direct HTTPS."""
     now = time.time()
-    cached = _DRIVE_CREDS_CACHE.get("creds")
-    if cached is not None and cached.token and now < float(_DRIVE_CREDS_CACHE.get("expires_at", 0.0)):
-        return cached
-    creds = Credentials(
-        token=None,
-        refresh_token=os.environ["GOOGLE_REFRESH_TOKEN"].strip(),
-        token_uri="https://oauth2.googleapis.com/token",
-        client_id=os.environ["GOOGLE_CLIENT_ID"].strip(),
-        client_secret=os.environ["GOOGLE_CLIENT_SECRET"].strip(),
-        scopes=["https://www.googleapis.com/auth/drive.file"],
-    )
-    creds.refresh(GoogleAuthRequest())
-    # Google OAuth access tokens are valid ~3600s; reuse in-memory for 50 minutes to keep PDF chunking fast
-    _DRIVE_CREDS_CACHE["creds"] = creds
-    _DRIVE_CREDS_CACHE["expires_at"] = now + 3000.0
-    return creds
+    cached_token = _DRIVE_CREDS_CACHE.get("token")
+    if not force_refresh and cached_token and now < float(_DRIVE_CREDS_CACHE.get("expires_at", 0.0)):
+        return str(cached_token)
+
+    form = {
+        "grant_type": "refresh_token",
+        "refresh_token": os.environ["GOOGLE_REFRESH_TOKEN"].strip(),
+        "client_id": os.environ["GOOGLE_CLIENT_ID"].strip(),
+        "client_secret": os.environ["GOOGLE_CLIENT_SECRET"].strip(),
+    }
+    sess = _get_drive_http_session()
+    if sess is not None:
+        resp = sess.post("https://oauth2.googleapis.com/token", data=form, timeout=20)
+        if resp.status_code >= 400:
+            raise RuntimeError(f"Google OAuth token refresh failed ({resp.status_code}): {resp.text[:200]}")
+        payload = resp.json()
+    else:
+        encoded = urllib.parse.urlencode(form).encode("utf-8")
+        req = urllib.request.Request(
+            "https://oauth2.googleapis.com/token",
+            data=encoded,
+            method="POST",
+            headers={"Content-Type": "application/x-www-form-urlencoded"},
+        )
+        with urllib.request.urlopen(req, timeout=20) as r:
+            payload = json.loads(r.read().decode("utf-8"))
+
+    token = str(payload.get("access_token") or "").strip()
+    if not token:
+        raise RuntimeError("Google OAuth did not return an access_token.")
+    expires_in = float(payload.get("expires_in", 3600))
+    ttl = max(60.0, min(expires_in - 300.0, 3000.0))
+    _DRIVE_CREDS_CACHE["token"] = token
+    _DRIVE_CREDS_CACHE["expires_at"] = now + ttl
+    return token
 
 
-def _get_drive_service():
-    creds = _get_drive_credentials()
-    return build("drive", "v3", credentials=creds, cache_discovery=False)
+def _drive_json_request(
+    method: str,
+    url: str,
+    token: str,
+    payload: dict[str, Any] | None = None,
+) -> dict[str, Any]:
+    headers = {"Authorization": f"Bearer {token}"}
+    body_bytes: bytes | None = None
+    if payload is not None:
+        headers["Content-Type"] = "application/json; charset=UTF-8"
+        body_bytes = json.dumps(payload).encode("utf-8")
+
+    sess = _get_drive_http_session()
+    if sess is not None:
+        resp = sess.request(method, url, headers=headers, data=body_bytes, timeout=30)
+        if resp.status_code == 401:
+            fresh = _get_drive_access_token(force_refresh=True)
+            headers["Authorization"] = f"Bearer {fresh}"
+            resp = sess.request(method, url, headers=headers, data=body_bytes, timeout=30)
+        if resp.status_code >= 400:
+            raise RuntimeError(f"Google Drive API error ({resp.status_code}): {resp.text[:240]}")
+        return resp.json() if resp.content else {}
+
+    req = urllib.request.Request(url, data=body_bytes, method=method, headers=headers)
+    with urllib.request.urlopen(req, timeout=30) as r:
+        raw = r.read().decode("utf-8", errors="replace").strip()
+        return json.loads(raw) if raw else {}
 
 
-def _find_or_create_folder(service, name: str, parent_id: str) -> str:
-    safe_name = name.replace("'", "\\'")
+def _find_or_create_folder(token: str, name: str, parent_id: str) -> str:
+    safe_name = name.replace("\\", "\\\\").replace("'", "\\'")
     query = (
         f"mimeType='application/vnd.google-apps.folder' and name='{safe_name}' "
         f"and '{parent_id}' in parents and trashed=false"
     )
-    resp = service.files().list(q=query, fields="files(id, name)").execute()
+    list_url = (
+        "https://www.googleapis.com/drive/v3/files?"
+        + urllib.parse.urlencode({"q": query, "fields": "files(id, name)"})
+    )
+    resp = _drive_json_request("GET", list_url, token)
     files = resp.get("files", [])
     if files:
-        return files[0]["id"]
-    created = (
-        service.files()
-        .create(
-            body={
-                "name": name,
-                "mimeType": "application/vnd.google-apps.folder",
-                "parents": [parent_id],
-            },
-            fields="id",
-        )
-        .execute()
+        return str(files[0]["id"])
+    created = _drive_json_request(
+        "POST",
+        "https://www.googleapis.com/drive/v3/files?fields=id",
+        token,
+        payload={
+            "name": name,
+            "mimeType": "application/vnd.google-apps.folder",
+            "parents": [parent_id],
+        },
     )
-    return created["id"]
+    return str(created["id"])
 
 
 def _init_drive_resumable_session(
@@ -417,11 +461,10 @@ def _init_drive_resumable_session(
     subject_folder: str,
     chapter_folder: str,
 ) -> str:
-    creds = _get_drive_credentials()
-    service = build("drive", "v3", credentials=creds, cache_discovery=False)
+    token = _get_drive_access_token()
     root_id = os.environ["GOOGLE_DRIVE_FOLDER_ID"].strip()
-    subj_id = _find_or_create_folder(service, subject_folder, root_id)
-    chap_id = _find_or_create_folder(service, chapter_folder, subj_id)
+    subj_id = _find_or_create_folder(token, subject_folder, root_id)
+    chap_id = _find_or_create_folder(token, chapter_folder, subj_id)
 
     metadata = json.dumps({"name": secure_filename(filename), "parents": [chap_id]}).encode("utf-8")
     init_req = urllib.request.Request(
@@ -429,7 +472,7 @@ def _init_drive_resumable_session(
         data=metadata,
         method="POST",
         headers={
-            "Authorization": f"Bearer {creds.token}",
+            "Authorization": f"Bearer {token}",
             "Content-Type": "application/json; charset=UTF-8",
             "X-Upload-Content-Type": mime_type or "application/octet-stream",
             "X-Upload-Content-Length": str(total_size),
@@ -496,26 +539,55 @@ def upload_bytes_to_drive(
             "storage_backend": "local",
         }
 
-    service = _get_drive_service()
-    root_id = os.environ["GOOGLE_DRIVE_FOLDER_ID"].strip()
-    subj_id = _find_or_create_folder(service, subject_folder, root_id)
-    chap_id = _find_or_create_folder(service, chapter_folder, subj_id)
+    safe_name = secure_filename(filename) or "file.bin"
+    resolved_mime = mime_type or "application/octet-stream"
 
-    stream = io.BytesIO(data)
-    media = MediaIoBaseUpload(stream, mimetype=mime_type, resumable=False)
-    created = (
-        service.files()
-        .create(
-            body={"name": secure_filename(filename), "parents": [chap_id]},
-            media_body=media,
-            fields="id, name, mimeType",
+    if len(data) > 4 * 1024 * 1024:
+        upload_uri = _init_drive_resumable_session(
+            safe_name, resolved_mime, len(data), subject_folder, chapter_folder
         )
-        .execute()
-    )
+        created = _put_drive_resumable_chunk(upload_uri, data, 0, len(data), resolved_mime) or {}
+    else:
+        token = _get_drive_access_token()
+        root_id = os.environ["GOOGLE_DRIVE_FOLDER_ID"].strip()
+        subj_id = _find_or_create_folder(token, subject_folder, root_id)
+        chap_id = _find_or_create_folder(token, chapter_folder, subj_id)
+
+        boundary = f"aetherlearn_{secrets.token_hex(12)}"
+        meta_json = json.dumps({"name": safe_name, "parents": [chap_id]}).encode("utf-8")
+        body = (
+            f"--{boundary}\r\n"
+            f"Content-Type: application/json; charset=UTF-8\r\n\r\n"
+        ).encode("utf-8") + meta_json + (
+            f"\r\n--{boundary}\r\n"
+            f"Content-Type: {resolved_mime}\r\n\r\n"
+        ).encode("utf-8") + data + f"\r\n--{boundary}--\r\n".encode("utf-8")
+
+        upload_url = "https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart&fields=id,name,mimeType"
+        upload_headers = {
+            "Authorization": f"Bearer {token}",
+            "Content-Type": f"multipart/related; boundary={boundary}",
+            "Content-Length": str(len(body)),
+        }
+        sess = _get_drive_http_session()
+        if sess is not None:
+            resp = sess.post(upload_url, headers=upload_headers, data=body, timeout=55)
+            if resp.status_code == 401:
+                token = _get_drive_access_token(force_refresh=True)
+                upload_headers["Authorization"] = f"Bearer {token}"
+                resp = sess.post(upload_url, headers=upload_headers, data=body, timeout=55)
+            if resp.status_code >= 400:
+                raise RuntimeError(f"Google Drive upload failed ({resp.status_code}): {resp.text[:240]}")
+            created = resp.json()
+        else:
+            req = urllib.request.Request(upload_url, data=body, method="POST", headers=upload_headers)
+            with urllib.request.urlopen(req, timeout=55) as r:
+                created = json.loads(r.read().decode("utf-8"))
+
     return {
         "file_id": created["id"],
-        "file_name": created["name"],
-        "mime_type": created.get("mimeType", mime_type),
+        "file_name": created.get("name", safe_name),
+        "mime_type": created.get("mimeType", resolved_mime),
         "size_bytes": len(data),
         "uploaded_at": dt.datetime.now(dt.timezone.utc).isoformat(),
         "storage_backend": "google_drive",
@@ -529,11 +601,9 @@ def get_drive_file_meta(file_id: str) -> tuple[str, str, int | None]:
     if cached and now < cached[0]:
         return cached[1], cached[2], cached[3]
 
-    creds = _get_drive_credentials()
+    token = _get_drive_access_token()
     meta_url = f"https://www.googleapis.com/drive/v3/files/{urllib.parse.quote(file_id)}?fields=name,mimeType,size"
-    meta_req = urllib.request.Request(meta_url, headers={"Authorization": f"Bearer {creds.token}"})
-    with urllib.request.urlopen(meta_req, timeout=20) as mresp:
-        meta = json.loads(mresp.read().decode("utf-8"))
+    meta = _drive_json_request("GET", meta_url, token)
 
     fname = meta.get("name", file_id)
     mime = meta.get("mimeType", "application/octet-stream")
@@ -558,8 +628,8 @@ def fetch_drive_file_range(
     elif require_filename:
         fname, mime, total_size = get_drive_file_meta(file_id)
 
-    creds = _get_drive_credentials()
-    dl_headers = {"Authorization": f"Bearer {creds.token}"}
+    token = _get_drive_access_token()
+    dl_headers = {"Authorization": f"Bearer {token}"}
     if range_header:
         dl_headers["Range"] = range_header
 
@@ -568,10 +638,8 @@ def fetch_drive_file_range(
     if sess is not None:
         resp = sess.get(media_url, headers=dl_headers, timeout=55)
         if resp.status_code == 401:
-            # Refresh token once if expired early
-            _DRIVE_CREDS_CACHE["expires_at"] = 0.0
-            creds = _get_drive_credentials()
-            dl_headers["Authorization"] = f"Bearer {creds.token}"
+            token = _get_drive_access_token(force_refresh=True)
+            dl_headers["Authorization"] = f"Bearer {token}"
             resp = sess.get(media_url, headers=dl_headers, timeout=55)
         resp.raise_for_status()
         status = resp.status_code
@@ -1217,6 +1285,56 @@ def update_or_delete_chapter(_tutor: User, _payload: dict[str, Any], chapter_id:
     return jsonify({"chapter": ch.to_dict()})
 
 
+def _extract_docx_markdown(raw_bytes: bytes) -> str:
+    """Extract headings, lists, and paragraphs from a .docx ZIP archive using Python stdlib (no lxml)."""
+    w_ns = "{http://schemas.openxmlformats.org/wordprocessingml/2006/main}"
+    lines: list[str] = []
+    try:
+        with zipfile.ZipFile(io.BytesIO(raw_bytes)) as zf:
+            if "word/document.xml" not in zf.namelist():
+                return ""
+            xml_bytes = zf.read("word/document.xml")
+        root = ET.fromstring(xml_bytes)
+    except Exception:
+        return ""
+
+    for para in root.iter(f"{w_ns}p"):
+        parts: list[str] = []
+        for elem in para.iter():
+            if elem.tag == f"{w_ns}t" and elem.text:
+                parts.append(elem.text)
+            elif elem.tag == f"{w_ns}tab":
+                parts.append(" ")
+            elif elem.tag in (f"{w_ns}br", f"{w_ns}cr"):
+                parts.append("\n")
+        text_line = "".join(parts).strip()
+        if not text_line:
+            continue
+
+        p_pr = para.find(f"{w_ns}pPr")
+        style_val = ""
+        is_list = False
+        if p_pr is not None:
+            p_style = p_pr.find(f"{w_ns}pStyle")
+            if p_style is not None:
+                style_val = (p_style.attrib.get(f"{w_ns}val") or "").lower()
+            if p_pr.find(f"{w_ns}numPr") is not None:
+                is_list = True
+
+        if "heading1" in style_val or "heading 1" in style_val or style_val == "title":
+            lines.append(f"# {text_line}")
+        elif "heading2" in style_val or "heading 2" in style_val:
+            lines.append(f"## {text_line}")
+        elif "heading3" in style_val or "heading 3" in style_val:
+            lines.append(f"### {text_line}")
+        elif is_list or "list" in style_val:
+            lines.append(f"- {text_line}")
+        else:
+            lines.append(text_line)
+
+    return "\n\n".join(lines)
+
+
 def _extract_note_markdown(raw_bytes: bytes, filename: str, fallback_title: str) -> str:
     lower = filename.lower()
     if lower.endswith(".pdf"):
@@ -1228,26 +1346,7 @@ def _extract_note_markdown(raw_bytes: bytes, filename: str, fallback_title: str)
         pages = [page.extract_text() or "" for page in reader.pages]
         text = "\n\n".join(p.strip() for p in pages if p.strip())
     elif lower.endswith(".docx"):
-        from docx import Document
-
-        doc = Document(io.BytesIO(raw_bytes))
-        lines: list[str] = []
-        for para in doc.paragraphs:
-            t = para.text.strip()
-            if not t:
-                continue
-            style = (para.style.name or "").lower() if para.style else ""
-            if "heading 1" in style:
-                lines.append(f"# {t}")
-            elif "heading 2" in style:
-                lines.append(f"## {t}")
-            elif "heading 3" in style:
-                lines.append(f"### {t}")
-            elif "list" in style:
-                lines.append(f"- {t}")
-            else:
-                lines.append(t)
-        text = "\n\n".join(lines)
+        text = _extract_docx_markdown(raw_bytes)
     else:
         text = raw_bytes.decode("utf-8", errors="replace").strip()
 

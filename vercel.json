@@ -4,7 +4,8 @@
   "outputDirectory": "dist",
   "functions": {
     "api/index.py": {
-      "maxDuration": 60
+      "maxDuration": 60,
+      "excludeFiles": "{public,dist,src,server,data,node_modules,.git}/**"
     }
   },
   "rewrites": [
